@@ -1,0 +1,4 @@
+import { createRequire } from 'node:module'; const { chromium } = createRequire('/')('playwright');
+const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 512, height: 512 } });
+await p.setContent(`<body style="margin:0;background:#fff;font-family:'Noto Sans CJK JP','IPAGothic',sans-serif;text-align:center"><div style="font-size:300px;font-weight:900;line-height:360px;height:372px;color:#101c22">日</div><div style="height:140px;background:#00a9e0;position:relative"><div style="position:absolute;left:0;right:0;top:64px;height:12px;background:#08222c"></div>${[90, 256, 422].map((x, i) => `<div style="position:absolute;left:${x - 27}px;top:43px;width:54px;height:54px;box-sizing:border-box;border-radius:50%;border:11px solid ${i === 1 ? '#fff' : '#08222c'};background:${i === 1 ? '#e0431b' : i ? '#00a9e0' : '#08222c'}"></div>`).join('')}</div>`);
+await p.screenshot({ path: 'icon.png' }); await b.close();

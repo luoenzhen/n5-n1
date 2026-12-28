@@ -1,0 +1,22 @@
+# 第三方内容
+
+| 内容 | 来源 | 许可 |
+|---|---|---|
+| 单词、释义、例句（`data/n*.json`） | [【egg rolls】JLPT N1～N5 一万词](https://github.com/5mdld/anki-jlpt-decks)，经 [NihonList](https://github.com/cayww/NihonList) 整理；改了排序和格式 | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
+| 语法讲解、例句、大部分题目（`data/g*.json`、`data/t*.json`） | [yume 愚昧酱日语](https://github.com/mikechengx/yume-nihongo)，Copyright (c) 2026 mikecheng；改了排序，补写 195 道题 | MIT（全文见下） |
+| 五十音录音（`audio/kana.mp3`） | FUN! JAPAN Learning，经 [Kana Sounds](https://huggingface.co/datasets/arsalan-anwari/kana-sounds) 整理；已转码 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| 笔顺（`data/strokes.json`） | [KanjiVG](https://kanjivg.tagaini.net)，Copyright (C) Ulrich Apel | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| 汉字读音（`js/readings.js`） | KANJIDIC2，EDRDG，经 [kanji-data](https://github.com/davidluzgouveia/kanji-data) 整理，Copyright (c) 2019 David Gouveia | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)、MIT |
+| 中日字形对照（单词数据中的字形字段） | [OpenCC](https://github.com/BYVoid/OpenCC) | Apache 2.0 |
+| 单词、语法和听力的合成语音（`audio/w*.mp3`、`s*.mp3`、`t*.mp3`） | Open JTalk，HTS Voice "Mei"，Copyright (c) 2009-2015 Nagoya Institute of Technology | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+
+## MIT License
+
+Copyright (c) 2026 mikecheng (yume-nihongo)
+Copyright (c) 2019 David Gouveia (kanji-data)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
