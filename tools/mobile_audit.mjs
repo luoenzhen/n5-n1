@@ -30,7 +30,7 @@ async function page(cards = [], prefs = {}, o = opt) {
 const inspect = () => {
   const out = [], vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && +s.opacity > .05; };
   const label = e => `<${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : ''}> "${(e.innerText || e.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 16)}"`;
-  const dlg = document.querySelector('dialog[open]'), root = dlg || document.body, W = innerWidth, H = innerHeight;
+  const dlg = document.querySelector('#tone[open]') || document.querySelector('dialog[open]'), root = dlg || document.body, W = innerWidth, H = innerHeight;
   if (document.documentElement.scrollWidth > W + 1) out.push(`page scrolls sideways by ${document.documentElement.scrollWidth - W}px`);
   const all = [...root.querySelectorAll('*')].filter(e => !e.closest('svg') && vis(e));
   const parse = c => { const m = c.match(/[\d.]+/g)?.map(Number) || [0, 0, 0, 0]; return /srgb/.test(c) ? [m[0] * 255, m[1] * 255, m[2] * 255, m[3] ?? 1] : [m[0], m[1], m[2], m[3] ?? 1]; };
@@ -62,7 +62,7 @@ const inspect = () => {
   const tall = opts.reduce((h, o) => h + o.getBoundingClientRect().height, 0) > H * .42; // long sentences as answers have to scroll on a small phone
   if (opts.length && !tall && !document.querySelector('.passage')) { const bar = document.querySelector('.act').getBoundingClientRect().top, seen = opts.filter(o => o.getBoundingClientRect().bottom <= bar + 1).length; if (seen < Math.min(4, H < 480 || W < 330 ? 3 : 4)) out.push(`only ${seen} of ${opts.length} answers visible without scrolling`); }
   const bar = document.querySelector('.act'); if (bar && bar.getBoundingClientRect().height > H * .42) out.push(`bottom bar takes ${Math.round(bar.getBoundingClientRect().height / H * 100)}% of the screen`);
-  if (dlg) { const x = dlg.querySelector('[data-act=shut]')?.getBoundingClientRect(); if (!x || x.bottom > H + 1 || x.top < 0) out.push('detail window: close button is not on screen when it opens'); }
+  if (dlg) { const x = dlg.querySelector('[data-act=shut],[data-act=tshut]')?.getBoundingClientRect(); if (!x || x.bottom > H + 1 || x.top < 0) out.push('detail window: close button is not on screen when it opens'); }
   const head = document.querySelector('.top'), nav = document.querySelector('nav'); if (head && vis(head) && !dlg) { const h = head.getBoundingClientRect().height + (getComputedStyle(nav).position === 'fixed' ? nav.getBoundingClientRect().height : 0); if (h > H * .3) out.push(`header and tabs take ${Math.round(h / H * 100)}% of the screen`); }
   return [...new Set(out)];
 };
@@ -79,7 +79,7 @@ async function pages() {
   const f = await page(); await go(f, 'today'); await look(f, 'first-day');
   const p = await page(cards, { kanaSkip: true });
   for (const h of ['today', 'words', 'grammar', 'tests', 'progress', 'prefs']) { await go(p, h); await look(p, h); }
-  await go(p, 'words'); await p.locator('.it').nth(3).tap(); await p.waitForSelector('dialog[open]'); await look(p, 'word-detail'); await p.locator('[data-act=shut]').tap();
+  await go(p, 'words'); await p.locator('.it').nth(3).tap(); await p.waitForSelector('dialog[open]'); await look(p, 'word-detail'); await p.locator('#dlg .pitch').tap(); await p.waitForSelector('#tone[open]'); await look(p, 'tone'); await p.locator('[data-act=tshut]').tap(); await p.locator('[data-act=shut]').tap();
   await go(p, 'grammar'); await p.locator('.it').nth(5).tap(); await p.waitForSelector('dialog[open]'); await look(p, 'grammar-detail'); await p.locator('[data-act=shut]').tap();
   await go(p, 'kana'); await p.waitForSelector('.draw .s'); await look(p, 'kana');
   for (const t of ['talk', 'phrase', 'school', 'lit']) { await p.goto(U + '#read'); await p.locator(`[data-v=${t}]`).tap(); await p.waitForSelector('.it.rd'); await look(p, 'read-' + t); }

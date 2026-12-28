@@ -145,9 +145,45 @@ function ruby(s) {
   return K.furigana(s).map(([b, r]) => r ? `<ruby>${esc(b)}<rp>(</rp><rt>${esc(r)}</rt><rp>)</rp></ruby>` : esc(b)).join('');
 }
 const plain = s => K.furigana(s).map(p => p[0]).join('');
+// One arrow over each sound, showing where the voice goes: rising, level high, falling, level low.
+const ARROW = { up: 'M5 19L31 6M22 5.500L31 6L27 14', high: 'M4 6H33M26 1.500L33 6L26 10.500', down: 'M5 6L31 19M27 11L31 19L22 19.500', low: 'M4 19H33M26 14.500L33 19L26 23.500' };
+function contour(kana, accent, particle) {
+  const m = K.pitch(kana, accent); if (!m) return null;
+  const a = '⓪①②③④⑤⑥⑦⑧⑨⑩'.indexOf(accent[0]), n = m.length;
+  const way = m.map((_, i) => i === a - 1 ? 'down' : a && i >= a ? 'low' : i === 0 ? (n === 1 ? 'low' : 'up') : 'high');
+  if (particle) { m.push({ t: 'が', ghost: 1 }); way.push(a ? 'low' : 'high'); }
+  return m.map((x, i) => `<span class="mora ${way[i]}${a === n && i === n - 1 ? ' later' : ''}${x.ghost ? ' ghost' : ''}"><svg viewBox="0 0 37 25" aria-hidden="true"><path d="${ARROW[way[i]]}"/></svg>${esc(x.t)}</span>`).join('');
+}
+const TONES = {
+  flat: ['平板型', '先升上去，后面一直高，不降。', [[423, 'みず', '⓪', '水'], [1014, 'さくら', '⓪', '樱花'], [168, 'だいがく', '⓪', '大学']]],
+  head: ['头高型', '第一个音就降，后面都低。', [[659, 'ねこ', '①', '猫'], [140, 'かぞく', '①', '家人'], [776, 'ほんだな', '①', '书柜']]],
+  mid: ['中高型', '升上去，在词的中间降下来。', [null, [174, 'にほん', '②', '日本'], [802, 'ひこうき', '②', '飞机']]],
+  tail: ['尾高型', '升上去，接「が」这类助词时才降，所以最后画成虚线箭头。', [[608, 'はな', '②', '花'], [156, 'おとこ', '③', '男人'], [137, 'いもうと', '④', '妹妹']]],
+};
+const TONE_PAIRS = [[[679, 'はし', '①', '箸，筷子'], [1261, 'はし', '②', '橋，桥']], [[644, 'あめ', '①', '雨'], [1145, 'あめ', '⓪', '飴，糖果']], [[5875, 'さけ', '①', '鮭，三文鱼'], [935, 'さけ', '⓪', '酒']]];
+function toneOf(kana, accent) {
+  const m = K.pitch(kana, accent); if (!m) return null;
+  const a = '⓪①②③④⑤⑥⑦⑧⑨⑩'.indexOf(accent[0]), n = m.length;
+  return { a, n, kind: a === 0 ? 'flat' : a === 1 ? 'head' : a === n ? 'tail' : 'mid', hl: m.map(x => x.high ? '高' : '低').join('') };
+}
 function kanaHTML(w) {
-  const p = K.pitch(w.k, w.a);
-  return p ? p.map(m => `<span class="mora${m.high ? ' hi' : ''}${m.drop ? ' drop' : ''}">${esc(m.t)}</span>`).join('') : esc(w.k);
+  const t = toneOf(w.k, w.a); if (!t) return esc(w.k);
+  return `<button class="pitch" data-act="tone" data-id="${w.id}" aria-label="${esc(w.k)}，声调 ${t.a}，${t.hl}，点按看说明"><span class="contour">${contour(w.k, w.a)}</span><span class="tonecap" lang="zh-CN">${t.hl}<i>声调 ${t.a}</i></span></button>`;
+}
+function showTone(id) {
+  const w = word[id], t = toneOf(w.k, w.a), d = $('#tone'), noun = /名|代/.test(w.p), alt = [...w.a].slice(1).filter(c => '⓪①②③④⑤⑥⑦⑧⑨⑩'.includes(c));
+  const where = t.a === 0 ? (t.n === 1 ? '只有一个音，单独读听不出高低；接「が」时「が」读高。' : '第一个音低，从第二个音起一直高，不降下来。') : t.a === 1 ? (t.n === 1 ? '这个音读高，接「が」时「が」读低。' : '第一个音高，之后都低。') : `第一个音低，然后升高，读完第 ${t.a} 个音「${K.pitch(w.k, w.a)[t.a - 1].t}」降下来。`;
+  const cell = (x, on) => x ? `<td${on ? ' class="on"' : ''}><button data-act="tsay" data-id="${x[0]}" data-k="${x[1]}" aria-label="播放 ${x[1]}"><span class="contour" lang="ja">${contour(x[1], x[2])}</span><span class="fine">${x[3]}</span></button></td>` : '<td><span class="fine">没有</span></td>';
+  d.innerHTML = `<h2>声调：哪里读高，哪里读低</h2>
+    <div class="tone-big"><span class="contour" lang="ja">${contour(w.k, w.a, noun)}</span><button class="play" data-act="tsay" data-id="${w.id}" data-k="${esc(w.k)}" aria-label="播放 ${esc(w.k)}">${ICON.play}</button></div>
+    <p><b>${t.hl}，${TONES[t.kind][0]}。</b>${where}</p><p class="fine" style="margin-top:6px">箭头在上面读高，在下面读低，斜着的是升和降。${noun ? '灰色的「が」是接在后面的助词。' : ''}数字 ${t.a} 就是词典里的 ${w.a[0]}，${t.a ? `表示第 ${t.a} 个音之后下降` : '表示不下降'}。${alt.length ? `这个词也有人读 ${alt.join('、')}。` : ''}</p>
+    <h3>声调组合表</h3><p class="fine">点格子听发音。${t.n > 1 && t.n < 5 ? '有底色的是这个词所在的位置。' : ''}</p>
+    <table class="tt"><thead><tr><th></th><th scope="col">2 个音</th><th scope="col">3 个音</th><th scope="col">4 个音</th></tr></thead><tbody>${Object.entries(TONES).map(([k, x]) => `<tr${k === t.kind ? ' class="on"' : ''}><th scope="row">${x[0]}</th>${x[2].map((v, i) => cell(v, k === t.kind && t.n === i + 2)).join('')}</tr>`).join('')}</tbody></table>
+    <ul class="tone-tips">${Object.values(TONES).map(x => `<li><b>${x[0]}</b>：${x[1]}</li>`).join('')}<li>和普通话不同，日语不是每个字都有自己的声调，而是整个词一起升、一起降，而且最多降一次。</li></ul>
+    <h3>声调不同，意思就不同</h3><p class="fine">假名一样，点一点，听听差别。</p><div class="tone-pairs">${TONE_PAIRS.flat().map(x => `<button class="tone-pair" data-act="tsay" data-id="${x[0]}" data-k="${x[1]}"><span class="contour" lang="ja">${contour(x[1], x[2], true)}</span><span class="fine">${x[3]}</span></button>`).join('')}</div>
+    <p class="fine">录音只读单词本身，不带「が」。东京标准音以外的地方，声调会有不同；初学时跟着模仿就好，不用死记。</p>
+    <div class="row dact"><button class="btn small main" data-act="tshut" style="margin-left:auto">知道了</button></div>`;
+  d.showModal(); d.scrollTop = 0;
 }
 const POS = { 名: '名词', 自動1: '自动词 一类', 自動2: '自动词 二类', 自動3: '自动词 する', 他動1: '他动词 一类', 他動2: '他动词 二类', 他動3: '他动词 する', 自他動1: '自他动词 一类', 自他動2: '自他动词 二类', 自他動3: '自他动词 する', 動1: '动词 一类', 動: '动词', イ形: 'い形容词', ナ形: 'な形容词', 副: '副词', 接: '接续词', 代: '代词', 感: '感叹词', 連体: '连体词', 接尾: '后缀', 接頭: '前缀', 造: '构词成分', 連語: '词组', 成句: '惯用句', 副助: '副助词', 接助: '接续助词', 終助: '终助词', 格助: '格助词', 助: '助词', 補動: '补助动词', 補形: '补助形容词', 形動トタル: '形容动词（たる）' };
 const posText = p => p.split('・').map(x => { const b = x.replace(/[⓪①-⑩]/g, ''); return POS[b] || b; }).join('、');
@@ -363,7 +399,7 @@ function frame(html, act) {
 }
 async function intro(id) {
   s.q = { id, kind: 'intro' }; s.t = now();
-  if (typeof id === 'number') { const w = await during(ensure(id)); A.preload(id); frame(`<p class="hint">新单词。假名上的红线是高音，竖线处降下来</p>${wordCard(w, null)}${wordMore(w)}`, '<button class="btn main" data-act="next">记住了，下一个</button>'); }
+  if (typeof id === 'number') { const w = await during(ensure(id)); A.preload(id); frame(`<p class="hint">新单词。红箭头画的是声调，点一下看说明</p>${wordCard(w, null)}${wordMore(w)}`, '<button class="btn main" data-act="next">记住了，下一个</button>'); }
   else if (isG(id)) { await during(ensureG(id)); frame(`<p class="hint">新语法</p>${cardOf(id, null)}`, '<button class="btn main" data-act="next">看懂了，做一题</button>'); }
   else { await during(loadStrokes()); frame(`<p class="hint">新假名</p>${kanaCard(id, null, true)}`, '<button class="btn main" data-act="next">记住了，下一个</button>'); animate(main); }
   if (pref('auto')) say(id);
@@ -715,7 +751,8 @@ const act = {
   kfree: b => begin('free', shuffle(K.groupKana(b.dataset.g, kv.kata)).slice(0, 25)),
   wlv: b => { cur().lv = +b.dataset.v; cur().n = 60; viewWords(); }, wf: b => { cur().f = b.dataset.v; cur().n = 60; viewWords(); }, wmore: () => { cur().n += 60; listWords(); }, wretry: () => listWords(),
   wfree: () => begin('free', shuffle([...hits]).slice(0, 20)), open: b => openWord(isG(b.dataset.id) ? b.dataset.id : +b.dataset.id),
-  shut: () => $('#dlg').close(),
+  shut: () => $('#dlg').close(), tone: b => showTone(+b.dataset.id), tshut: () => $('#tone').close(),
+  tsay: b => A.sayWord(+b.dataset.id, b.dataset.k).catch(() => toast('发音没有加载出来，请检查网络。')),
   known: () => { const c = card(openId) || [0, 0, 0, 0, 0, 0]; setCard(openId, [S.DONE, 0, Math.floor(now() / 1000), c[3], c[4], now()]); $('#dlg').close(); toast('已标为掌握，不再安排复习'); refresh(); },
   again: () => { setCard(openId, blank()); $('#dlg').close(); toast('已放回未学'); refresh(); },
   copy: () => navigator.clipboard.writeText(D.exportAll()).then(() => toast('备份已复制'), () => toast('没有复制成功，请重试')),
@@ -724,7 +761,7 @@ const act = {
   reset: () => confirmBox('清除所有学习记录？', '单词进度、五十音进度、收藏和学习日历都会清空，所有设备同步生效。清除后不能撤销，可以先复制一份备份。', '清除', 'resetYes'),
   resetYes: () => { setPref('resetAt', now()); $('#dlg').close(); toast('学习记录已清除'); location.hash = 'today'; route(); },
 };
-document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) { A.unlock(); act[b.dataset.act]?.(b); } else if (e.target === $('#dlg')) $('#dlg').close(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) { A.unlock(); act[b.dataset.act]?.(b); } else if (e.target.matches?.('dialog')) e.target.close(); });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'tform') submit(false); });
 let typeT = 0;
 // with the on-screen keyboard up, bars step aside and the search field moves to the top
@@ -739,7 +776,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => { const k = e.target.dataset?.pref; if (k) { setPref(k, JSON.parse(e.target.value)); if (k === 'level') wv.lv = gv.lv = null; applyPrefs(); toast('已保存'); } });
 document.addEventListener('keydown', e => {
   if (exam.active() && !e.ctrlKey && !e.metaKey && !e.altKey) return exam.key(e);
-  if (!s || $('#dlg').open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (!s || $('#dlg').open || $('#tone').open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
   const typing = e.target.id === 'answer' && s.q?.res == null;
   if (e.key === 'Escape') return quit();
   if (typing) return;
@@ -764,7 +801,7 @@ function route() {
   if (location.hash === '#lesson') history.replaceState(null, '', '#' + cameFrom);
   if (s) { s = null; clearInterval(waitT); document.body.classList.remove('study'); }
   exam.close(); reader.leave();
-  if ($('#dlg').open) $('#dlg').close();
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
   tip.hidden = true;
   document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + (here() === 'tests' ? 'progress' : here().replace(/-.*/, '')) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   const h = here(); if (h.startsWith('read-')) reader.open(h.slice(5)); else VIEWS[h]();
