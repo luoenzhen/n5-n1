@@ -85,6 +85,7 @@ def from_features(f):
     assert k==len(ms),(k,len(ms)); return out
 import build_audio as BA
 SAY={int(k):v['say'] for k,v in O(open(H+'/word_fixes.json')).items() if 'say' in v} # words said as two groups
+OTHER={int(k):v['voice'] for k,v in O(open(H+'/word_fixes.json')).items() if 'voice' in v}
 def word_kana(r):
     if r[0] in SAY: return SAY[r[0]]
     w=re.sub('〜','',r[1]); k=BA.kata(re.sub('〜','',r[2])); acc=r[4]; n=pyopenjtalk.run_frontend(w); read=''.join(x['read'] for x in n if x['pos']!='記号')
@@ -106,6 +107,8 @@ def mp3(x):
     e=lameenc.Encoder(); e.set_bit_rate(48); e.set_in_sample_rate(24000); e.set_channels(1); e.set_quality(2); e.silence(); return bytes(e.encode(x.astype(np.int16).tobytes())+e.flush())
 def clip(it):
     kind,t,_,v=it
+    if kind=='word' and t[0] in OTHER: # the usual voices blur these two together
+        sid,speed=OTHER[t[0]]['f' if v==F else 'm']; return mp3(level(speak(word_kana(t),sid,speed,1.12,pre=.1)))
     if kind=='word': return mp3(level(speak(word_kana(t),v,.8,1.12)))
     if kind=='kana': return mp3(level(speak(t,v,.86)))
     if kind=='say': return mp3(level(speak(from_features(pyopenjtalk.run_frontend(t)),v,.85)))
