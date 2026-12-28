@@ -1,7 +1,7 @@
 // Decodes every recording: loudness, clipping, silence; and compares the melody of words with the accent marked in the dictionary.
 import { createRequire } from 'node:module'; import fs from 'node:fs';
 const { chromium } = createRequire('/')('playwright'), U = process.env.APP || 'http://localhost:8124/index.html', dir = new URL('../audio/v/', import.meta.url), names = fs.readdirSync(dir).map(f => f.slice(0, -4)), lens = Object.fromEntries(names.map(n => [n, JSON.parse(fs.readFileSync(new URL(`vlen/${n}.json`, import.meta.url)))]));
-const W = [5, 4, 3, 2, 1].flatMap(l => JSON.parse(fs.readFileSync(new URL(`../data/n${l}.json`, import.meta.url)))), acc = W.map(r => { const a = '⓪①②③④⑤⑥⑦⑧⑨⑩'.indexOf((r[4] || '')[0] || '-'), n = (r[2].match(/[^ゃゅょぁぃぅぇぉャュョァィゥェォ〜]/g) || []).length; return a >= 0 && n >= 3 && n <= 5 && !/〜/.test(r[2]) ? [a, n] : null; });
+const W = [5, 4, 3, 2, 1, 0].flatMap(l => JSON.parse(fs.readFileSync(new URL(`../data/n${l}.json`, import.meta.url)))), acc = W.map(r => { const a = '⓪①②③④⑤⑥⑦⑧⑨⑩'.indexOf((r[4] || '')[0] || '-'), n = (r[2].match(/[^ゃゅょぁぃぅぇぉャュョァィゥェォ〜]/g) || []).length; return a >= 0 && n >= 3 && n <= 5 && !/〜/.test(r[2]) ? [a, n] : null; });
 const b = await chromium.launch(), parts = 4;
 const res = await Promise.all([...Array(parts)].map(async (_, k) => { const p = await b.newPage(); await p.goto(U); const mine = names.filter((_, i) => i % parts === k);
   return p.evaluate(async ([mine, lens, acc]) => { const out = { n: 0, rms: [], bad: [], fall: {} }, c = new OfflineAudioContext(1, 24000, 24000);

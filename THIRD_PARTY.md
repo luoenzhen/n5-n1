@@ -11,6 +11,7 @@
 | 汉字读音（`js/readings.js`） | KANJIDIC2，EDRDG，经 [kanji-data](https://github.com/davidluzgouveia/kanji-data) 整理，Copyright (c) 2019 David Gouveia | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)、MIT |
 | 中日字形对照（单词数据中的字形字段） | [OpenCC](https://github.com/BYVoid/OpenCC) | Apache 2.0 |
 | 单词、例句、会话、课文和听力的合成语音（`audio/v/`） | [VOICEVOX](https://voicevox.hiroshiba.jp/)。声音：VOICEVOX:九州そら、VOICEVOX:玄野武宏、VOICEVOX:四国めたん、VOICEVOX:春日部つむぎ、VOICEVOX:剣崎雌雄、VOICEVOX:雀松朱司 | [音声モデル利用規約](https://github.com/VOICEVOX/voicevox_vvm/blob/main/TERMS.txt)和各声音自己的规约。再次使用这些录音时同样要遵守，并保留署名 |
+| 高级词汇（`data/n0.json`） | 选词、释义、例句和说明为本项目编写；声调和例句读音参考 Open JTalk 词典 | 随本项目 |
 | 流行歌曲 | 只有本项目写的介绍和单词，不含歌词 | 歌曲和歌词的权利归原权利人 |
 
 ## MIT License

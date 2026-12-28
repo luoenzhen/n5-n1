@@ -40,7 +40,7 @@ for n,items in P.items():
                 else: pos+=len(a)
         for z in flags(f,ruby): tot[z[0]]+=1; print(n,i,z,'|',re.sub(r'\[[^\]]*\]','',t)[:44] if z[0]!='ou' else '')
 print(tot)
-RIGHT=set('こんにちは こんばんは こういう どういう では それでは じつは なかには または ようは ていいん ついては あるいは あっというま もしくは こううん けいい せいいっぱい ひいては ならでは せいいく しゅうちゅうごうう せいいん えいい'.split()) # は as a particle, or vowels that stay apart
+RIGHT=set('こんにちは こんばんは こういう どういう では それでは じつは なかには または ようは ていいん ついては あるいは あっというま もしくは こううん けいい せいいっぱい ひいては ならでは せいいく しゅうちゅうごうう せいいん えいい こううんりゅうすい せいしんせいい なさけはひとのためならず'.split()) # は as a particle, or vowels that stay apart
 print('== words')
 kn=lambda s:s.replace('ヲ','オ').replace('ヅ','ズ').replace('ヂ','ジ')
 for it in [x for n,v in P.items() if n[0]=='f' for x in v]:

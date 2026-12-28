@@ -9,7 +9,8 @@ import { makeReader } from './reader.js';
 
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const LEVELS = ['N5', 'N4', 'N3', 'N2', 'N1'], START = [0, 807, 1564, 3382, 6596, 10654];
+// words have a sixth level above N1; grammar and tests stop at N1
+const LEVELS = ['N5', 'N4', 'N3', 'N2', 'N1'], WORDS = [...LEVELS, '高级'], START = [0, 807, 1564, 3382, 6596, 10654, 11061];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const now = () => Date.now();
 const ICON = {
@@ -23,8 +24,8 @@ const ICON = {
 const word = [], loading = {};
 const levelOf = id => START.findIndex((s, i) => id >= s && id < START[i + 1]);
 function loadLevel(i) {
-  return loading[i] ||= fetch(`data/${LEVELS[i].toLowerCase()}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(a => { for (const r of a) word[r[0]] = { id: r[0], w: r[1], k: r[2], m: r[3], a: r[4], p: r[5], n: r[6], g: r[7], ex: r[8], lv: LEVELS[i] }; })
+  return loading[i] ||= fetch(`data/n${5 - i}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(a => { for (const r of a) word[r[0]] = { id: r[0], w: r[1], k: r[2], m: r[3], a: r[4], p: r[5], n: r[6], g: r[7], ex: r[8], lv: WORDS[i], theme: r[9], tip: r[10] }; })
     .catch(e => { delete loading[i]; throw e; });
 }
 const ensure = async id => { if (!word[id]) await loadLevel(levelOf(id)); return word[id]; };
@@ -106,7 +107,7 @@ async function newWords(n) {
   const out = [];
   if (n <= 0 || !hiraReady()) return out;
   const kata = kataReady();
-  for (let i = pref('level'); i < 5 && out.length < n; i++) {
+  for (let i = pref('level'); i < 6 && out.length < n; i++) {
     let full = true;
     for (let id = START[i]; id < START[i + 1]; id++) if (!card(id)) { full = false; break; }
     if (full) continue;
@@ -204,6 +205,7 @@ function wordMore(w) {
   const notes = [];
   if (FALSE_FRIENDS[w.w]) notes.push(`<p class="note"><b>别被字面误导：</b>${esc(FALSE_FRIENDS[w.w])}</p>`);
   if (w.g) notes.push(`<p class="note"><b>字形不同：</b>${[...Array(w.g.length / 2)].map((_, i) => `日文 <span lang="ja">${esc(w.g[i * 2])}</span>，中文 ${esc(w.g[i * 2 + 1])}`).join('；')}</p>`);
+  if (w.tip) notes.push(`<p class="note"><b>说明：</b>${rich(w.tip)}</p>`);
   if (w.n) notes.push(`<p class="note"><b>补充：</b><span lang="ja">${esc(w.n)}</span></p>`);
   const tag = { 関: '相关', 対: '反义' };
   const ex = w.ex.map((e, i) => `<li><p lang="ja">${e[0] ? `<span class="tag" lang="zh-CN">${tag[e[0]] || ''}</span>` : ''}${ruby(e[1])}</p>${A.hasVoice() ? `<button class="icon" data-act="sent" data-t="${esc(plain(e[1]))}" aria-label="朗读例句">${ICON.play.replace('<svg', '<svg style="fill:currentColor;stroke:none"')}</button>` : ''}<p class="zh">${esc(e[2])}</p></li>`).join('');
@@ -292,11 +294,11 @@ function forecastHTML(days) {
     <details><summary>用表格看</summary><table><tr><th>日期</th><th class="n">复习</th></tr>${f.map((v, i) => `<tr><td>${dayName(i)}</td><td class="n">${v}</td></tr>`).join('')}</table></details>`;
 }
 function levelBars() {
-  const n = [0, 1].map(() => LEVELS.map(() => [0, 0]));
+  const n = [0, 1].map(() => WORDS.map(() => [0, 0]));
   for (const [id, c] of cards()) if (typeof id === 'number' || isG(id)) n[isG(id) ? 1 : 0][isG(id) ? gLevelOf(gn(id)) : levelOf(id)][c[0] === S.DONE ? 0 : 1]++;
   const bar = (l, name, [done, act], all) => { const p = v => v ? `max(3px,${v / all * 100}%)` : 0; return `<span class="fine kind">${name}</span><div class="bar" role="img" aria-label="${l} ${name}：已掌握 ${done}，学习中 ${act}，共 ${all}"><i class="done" style="width:${p(done)}"></i><i style="width:${p(act)}"></i></div><span class="fine">${done + act} / ${all.toLocaleString()}</span>`; };
-  return `<div class="key"><span><i class="done"></i>已掌握</span><span><i></i>学习中</span><span><i class="none"></i>未学</span></div>` + LEVELS.map((l, i) =>
-    `<div class="lv"><b>${l}</b>${bar(l, '单词', n[0][i], START[i + 1] - START[i])}${bar(l, '语法', n[1][i], GSTART[i + 1] - GSTART[i])}</div>`).join('');
+  return `<div class="key"><span><i class="done"></i>已掌握</span><span><i></i>学习中</span><span><i class="none"></i>未学</span></div>` + WORDS.map((l, i) =>
+    `<div class="lv"><b>${l}</b>${bar(l, '单词', n[0][i], START[i + 1] - START[i])}${i < 5 ? bar(l, '语法', n[1][i], GSTART[i + 1] - GSTART[i]) : ''}</div>`).join('');
 }
 function viewToday() {
   const p = plan(), all = cards(), fresh = !all.length;
@@ -367,11 +369,14 @@ async function take(list, show) {
 }
 async function step() {
   if (s.mode === 'free') return s.list.length ? take(s.list, id => ask(id, 'free')) : finish();
+  if (s.mode === 'pick' && !s.group) { // new words chosen in the word list, five at a time
+    const ids = s.list.splice(0, 5); if (!ids.length) return finish(); s.group = { intro: [...ids], check: shuffle([...ids]) };
+  }
   const g = s.group;
   if (g) {
     if (g.intro.length) return take(g.intro, intro);
     if (g.check.length) return take(g.check, id => ask(id, 'check'));
-    s.group = null;
+    s.group = null; if (s.mode === 'pick') return step();
   }
   const p = plan();
   if (p.due.length) return ask(p.due[0], 'review');
@@ -386,6 +391,7 @@ async function step() {
 }
 function remaining() {
   if (s.mode === 'free') return s.list.length;
+  if (s.mode === 'pick') return s.list.length * 2 + (s.group ? s.group.intro.length + s.group.check.length : 0);
   const p = plan(), fresh = s.mode === 'all' ? p.kn + p.wn + p.gnew + s.extra + s.extraG : 0;
   return p.due.length + (s.mode === 'review' ? 0 : p.soon.length) + fresh * 2;
 }
@@ -409,7 +415,7 @@ async function intro(id) {
 const segs = m => m.replace(/（[^）]*）|［[^］]*］/g, '').split(/[；，、;,]/).map(x => x.trim()).filter(Boolean);
 const clash = (a, b) => { const x = segs(a.m), y = segs(b.m); return !x.length || !y.length || x.some(p => y.some(q => p === q || (p.length > 1 && q.length > 1 && (p.includes(q) || q.includes(p))))); };
 function others(w, n, bad) {
-  const li = LEVELS.indexOf(w.lv), pool = [], key = w.p.split('・')[0], out = [w];
+  const li = WORDS.indexOf(w.lv), pool = [], key = w.p.split('・')[0], out = [w];
   for (let i = START[li]; i < START[li + 1]; i++) { const x = word[i]; if (x && x.id !== w.id && x.w !== w.w && x.k !== w.k) pool.push(x); }
   shuffle(pool); pool.sort((a, b) => (b.p.startsWith(key) - a.p.startsWith(key)));
   const near = pool.filter(x => Math.abs(x.id - w.id) < 400); // same stretch of the course first
@@ -432,12 +438,13 @@ function pickType(id, c, where) {
   }
   const w = word[id], kj = hasKanji(w.w);
   if (where === 'check') return kj ? 'read' : 'mean';
+  const long = w.k.length > 10; // proverbs are not for typing
   const m = pref('mode'), st = c ? c[0] : (id + s.done) % 5;
   if (m === 'flip') return 'flip';
-  if (m === 'type') return 'type';
+  if (m === 'type' && !long) return 'type';
   const cyc = kj ? ['mean', 'read', 'rev', 'hear', 'read'] : ['mean', 'rev', 'hear', 'rev', 'mean'];
   if (m === 'choice') return cyc[(st + (c ? c[4] : 0)) % 5];
-  return st >= 4 && st % 2 === 0 ? 'type' : cyc[(st + (c ? c[4] : 0)) % 5];
+  return st >= 4 && st % 2 === 0 && !long ? 'type' : cyc[(st + (c ? c[4] : 0)) % 5];
 }
 async function ask(id, where) {
   if (isG(id)) return askGram(id, where);
@@ -647,28 +654,30 @@ function showKana(play) {
 }
 
 /* ---------- words page ---------- */
-let wv = { lv: null, q: '', f: 'all', n: 60 }, gv = { lv: null, q: '', f: 'all', n: 60 };
+let wv = { lv: null, q: '', f: 'all', n: 60, th: '' }, gv = { lv: null, q: '', f: 'all', n: 60 };
 const onG = () => here() === 'grammar', cur = () => onG() ? gv : wv;
 const FILTER = { all: '全部', new: '未学', act: '学习中', done: '已掌握', star: '收藏', hard: '易忘' };
 const stText = c => !c ? '未学' : c[0] === S.DONE ? '已掌握' : S.LABEL[c[0]];
+const THEMES = ['四季与自然', '心绪与思念', '姿态与气质', '美与修养', '敬语与书信', '评论与书面语', '四字熟语', '惯用句与谚语', '文语副词与连接', '文学动词', '书面形容词'];
 function viewWords() {
   const v = cur(), g = onG(); v.lv ??= pref('level');
-  main.innerHTML = `<div class="wrap"><section><h1>${g ? '语法' : '词库'}</h1><div class="tools"><div class="seg" role="group" aria-label="级别">${[...LEVELS, '全部'].map((l, i) => `<button data-act="wlv" data-v="${i}" aria-pressed="${v.lv === i}">${l}</button>`).join('')}</div>
+  main.innerHTML = `<div class="wrap"><section><h1>${g ? '语法' : '词库'}</h1><div class="tools"><div class="seg" role="group" aria-label="级别">${[...(g ? LEVELS : WORDS), '全部'].map((l, i) => `<button data-act="wlv" data-v="${i}" aria-pressed="${v.lv === i}">${l}</button>`).join('')}</div>
     <div class="seg" role="group" aria-label="筛选" style="justify-self:start">${Object.entries(FILTER).map(([k, t]) => `<button data-act="wf" data-v="${k}" aria-pressed="${v.f === k}">${t}</button>`).join('')}</div>
-    <input id="search" type="search" placeholder="${g ? '搜索句型、罗马音或中文意思' : '搜索汉字、假名、罗马音或中文'}" aria-label="搜索" value="${esc(v.q)}"></div>
+    <input id="search" type="search" placeholder="${g ? '搜索句型、罗马音或中文意思' : '搜索汉字、假名、罗马音或中文'}" aria-label="搜索" value="${esc(v.q)}">${!g && v.lv === 5 ? `<label class="theme">主题 <select id="theme"><option value="">全部主题</option>${THEMES.map(t => `<option${v.th === t ? ' selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}</div>${!g && v.lv === 5 ? '<p class="muted" style="margin-bottom:14px">N1 之上的文雅词、书面语、敬语、四字熟语和惯用句。学完 N1 会自动排到，也可以现在就挑一个主题来学。</p>' : ''}
     <div id="wlist"><p class="loading">正在加载…</p></div></section></div>`;
   listWords();
 }
 const itemRow = (id, st) => { const w = isG(id) ? gram[gn(id)] : word[id]; return `<li><button class="it" data-act="open" data-id="${id}"><span><span class="w" lang="ja">${isG(id) ? esc(bare(w.p)) : esc(w.w)}</span>${isG(id) ? '' : `<span class="k" lang="ja">${esc(w.k)}</span>`}</span><span class="m">${esc(bare(w.m))}</span><span class="st">${st}</span></button></li>`; };
 let hits = [];
 async function listWords() {
-  const v = cur(), g = onG(), lv = v.lv, wide = lv === 5, ST = g ? GSTART : START;
-  try { await Promise.all((wide ? [0, 1, 2, 3, 4] : [lv]).map(g ? loadGram : loadLevel)); } catch { const e = $('#wlist'); if (e) e.innerHTML = '<p>内容没有加载出来。<button class="link" data-act="wretry">重试</button></p>'; return; }
+  const v = cur(), g = onG(), lv = v.lv, top = g ? 5 : 6, wide = lv === top, ST = g ? GSTART : START;
+  try { await Promise.all((wide ? [...Array(top).keys()] : [lv]).map(g ? loadGram : loadLevel)); } catch { const e = $('#wlist'); if (e) e.innerHTML = '<p>内容没有加载出来。<button class="link" data-act="wretry">重试</button></p>'; return; }
   const el = $('#wlist'); if (!el || v !== cur() || lv !== v.lv) return;
   const q = v.q.trim().toLowerCase(), kana = q ? K.normKana(q) : '', latin = /^[a-z' -]+$/.test(q);
   hits = [];
-  for (let i = wide ? 0 : ST[lv]; i < (wide ? ST[5] : ST[lv + 1]); i++) {
+  for (let i = wide ? 0 : ST[lv]; i < (wide ? ST[top] : ST[lv + 1]); i++) {
     const id = g ? 'g' + i : i, w = g ? gram[i] : word[i], c = card(id);
+    if (!g && lv === 5 && v.th && w.theme !== v.th) continue;
     if (v.f === 'new' && c || v.f === 'act' && !S.isActive(c) || v.f === 'done' && c?.[0] !== S.DONE || v.f === 'star' && !marked(id) || v.f === 'hard' && !(c && c[4] > 1)) continue;
     if (q) {
       const text = g ? bare(w.p) : w.w, read = g ? K.toHira(w.p.replace(KJ, '$2')).replace(/[〜～\s]/g, '') : K.toHira(w.k);
@@ -678,8 +687,9 @@ async function listWords() {
   }
   if (v.f === 'hard') hits.sort((a, b) => card(b)[4] - card(a)[4]);
   if (kana && !g) hits.sort((a, b) => (K.toHira(word[a].k) !== kana && word[a].w !== q) - (K.toHira(word[b].k) !== kana && word[b].w !== q));
+  const fresh = g || !hiraReady() ? 0 : Math.min(10, hits.filter(id => !card(id)).length);
   const empty = { star: '还没有收藏。点卡片右上角的星标就会出现在这里。', hard: '这里会列出忘记过两次以上的内容。', done: '还没有掌握的。走完 120 天的复习就算掌握。', act: '还没有正在学的。' }[v.f] || '没有找到。换个写法试试。';
-  el.innerHTML = hits.length ? `<div class="row" style="margin-bottom:12px"><span class="muted">${hits.length.toLocaleString()} 个</span><button class="btn small" data-act="wfree">随机练习 ${Math.min(20, hits.length)} 个</button></div><ul class="list${g ? ' glist' : ''}">${hits.slice(0, v.n).map(id => itemRow(id, stText(card(id)))).join('')}</ul>${hits.length > v.n ? '<p style="margin-top:16px"><button class="btn" data-act="wmore">再显示 60 个</button></p>' : ''}` : `<p class="muted">${empty}</p>`;
+  el.innerHTML = hits.length ? `<div class="row" style="margin-bottom:12px"><span class="muted">${hits.length.toLocaleString()} 个</span><button class="btn small" data-act="wfree">随机练习 ${Math.min(20, hits.length)} 个</button>${fresh ? `<button class="btn small main" data-act="wlearn">学 ${fresh} 个新词</button>` : ''}</div><ul class="list${g ? ' glist' : ''}">${hits.slice(0, v.n).map(id => itemRow(id, stText(card(id)))).join('')}</ul>${hits.length > v.n ? '<p style="margin-top:16px"><button class="btn" data-act="wmore">再显示 60 个</button></p>' : ''}` : `<p class="muted">${empty}</p>`;
 }
 let openId = null;
 async function openWord(id) {
@@ -714,7 +724,7 @@ function viewPrefs() {
   ${sel('gpd', '每天新语法', '自动：让每一级的语法和单词差不多同时学完。', [['auto', '自动'], [0, '不学新的'], [1, '1 个'], [2, '2 个'], [3, '3 个'], [5, '5 个']])}
   ${sel('kpd', '每天新假名', '', [10, 15, 25, 50].map(n => [n, n + ' 个']))}
   ${sel('kanaSkip', '五十音课程', '学完平假名后才开始学单词和语法；带片假名的词等学完片假名再出现。', [[false, '按顺序学'], [true, '跳过，我已经会了']])}
-  ${sel('level', '从哪一级开始', '更低级别的单词和语法不会安排。拿不准可以做<a href="#tests">定级测试</a>。', LEVELS.map((l, i) => [i, l]))}
+  ${sel('level', '从哪一级开始', '更低级别的单词和语法不会安排。N1 之后会接着学高级词汇。拿不准可以做<a href="#tests">定级测试</a>。', LEVELS.map((l, i) => [i, l]))}
   ${sel('mode', '复习方式', '智能混合会随熟悉程度变化：先认意思和读音，再听音、排句子，最后拼写。', Object.entries(MODES))}
   ${sel('furi', '例句假名标注', '', [[true, '显示'], [false, '隐藏']])}
   ${sel('auto', '自动播放发音', '', [[true, '开'], [false, '关']])}
@@ -729,6 +739,7 @@ function viewPrefs() {
   <p>JLPT 官方不公布词汇表，这里的分级来自学习者整理的词表，仅供参考。</p>
   <p>单词、释义和例句：《【egg rolls】JLPT N1～N5 一万词》（<a href="https://github.com/5mdld/anki-jlpt-decks">egg rolls</a>，<a href="https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans">CC BY-NC 4.0</a>），经 NihonList 整理，本页改了排序和格式。只能用于个人学习，不可商用。</p>
   <p>语法讲解、例句和大部分选择题：<a href="https://github.com/mikechengx/yume-nihongo">yume 愚昧酱日语</a>，Copyright (c) 2026 mikecheng，MIT 许可。本页改了排序，补写了 195 道题，并加了排句子练习。升级测试的阅读、听力和部分词汇语法题也来自这里。语法级别同样是参考。</p>
+  <p>高级词汇（407 个）的释义、例句和说明为本页编写，声调参考 Open JTalk 词典，个别词可能与你的词典不同。</p>
   <p>会话短剧「林雨的东京留学一年」同样来自 yume 愚昧酱日语（MIT）。</p>
   <p>名著和课文选段的原文来自<a href="https://www.aozora.gr.jp/">青空文库</a>的志愿者录入文本，作者的著作权都已到期；古文、和歌、俳句和歌词为公有领域作品。译文、题目、分级短文和常用语为本页编写。</p>
   <p>五十音录音：FUN! JAPAN Learning，经 Kana Sounds 数据集整理（<a href="https://creativecommons.org/licenses/by/4.0/deed.zh-hans">CC BY 4.0</a>），已转码。笔顺：<a href="https://kanjivg.tagaini.net">KanjiVG</a>，Ulrich Apel（<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.zh-hans">CC BY-SA 3.0</a>）。字形对照：OpenCC（Apache 2.0）。汉字读音：KANJIDIC2，EDRDG（<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans">CC BY-SA 4.0</a>），经 kanji-data 整理。</p>
@@ -758,6 +769,7 @@ const act = {
   kset: b => { kv.kata = b.dataset.v === '1'; kv.sel = kv.kata ? K.toKata(kv.sel) : K.toHira(kv.sel); viewKana(true); },
   kfree: b => begin('free', shuffle(K.groupKana(b.dataset.g, kv.kata)).slice(0, 25)),
   wlv: b => { cur().lv = +b.dataset.v; cur().n = 60; viewWords(); }, wf: b => { cur().f = b.dataset.v; cur().n = 60; viewWords(); }, wmore: () => { cur().n += 60; listWords(); }, wretry: () => listWords(),
+  wlearn: () => begin('pick', hits.filter(id => !card(id)).slice(0, 10)),
   wfree: () => begin('free', shuffle([...hits]).slice(0, 20)), open: b => openWord(isG(b.dataset.id) ? b.dataset.id : +b.dataset.id).catch(() => toast('没有加载出来，请检查网络。')),
   shut: () => $('#dlg').close(), tone: b => showTone(+b.dataset.id), tshut: () => $('#tone').close(),
   tsay: b => A.sayWord(+b.dataset.id, b.dataset.k).catch(() => toast('发音没有加载出来，请检查网络。')),
@@ -779,6 +791,7 @@ const showLive = () => $('#live')?.scrollIntoView({ block: 'nearest' }); // keep
 document.addEventListener('focusout', e => { if (field(e)) document.body.classList.remove('typing'); });
 document.addEventListener('input', e => {
   if (e.target.id === 'answer') { const v = e.target.value; $('#live').textContent = typeof s?.q?.id === 'number' && /[a-z]/i.test(v) ? K.romajiToKana(v) : ''; if (document.body.classList.contains('typing')) showLive(); }
+  if (e.target.id === 'theme') { wv.th = e.target.value; wv.n = 60; listWords(); }
   if (e.target.id === 'search') { cur().q = e.target.value; cur().n = 60; clearTimeout(typeT); typeT = setTimeout(listWords, 180); }
 });
 document.addEventListener('change', e => { const k = e.target.dataset?.pref; if (k) { setPref(k, JSON.parse(e.target.value)); if (k === 'level') wv.lv = gv.lv = null; applyPrefs(); toast('已保存'); } });

@@ -5,7 +5,7 @@ const open = async (vp, scheme) => { const p = await (await b.newContext({ viewp
 const p = await open({ width: 390, height: 760 });
 // [search, low/high, type]: one of each kind, a one-sound word, two accents, a long word
 for (const [w, k, hl, kind] of [['選ぶ', 'えらぶ', '低高低', '中高型'], ['猫', 'ねこ', '高低', '头高型'], ['桜', 'さくら', '低高高', '平板型'], ['妹', 'いもうと', '低高高高', '尾高型'], ['卵', 'たまご', '低高低', '中高型'], ['木', 'き', '高', '头高型']]) {
-  await p.goto(U + '#words'); await p.waitForSelector('.it'); await p.locator('[data-act=wlv]').nth(5).click(); await p.waitForTimeout(150); await p.fill('#search', w); await p.waitForFunction(x => document.querySelector('.it .w')?.textContent === x, w); await p.locator('.it').first().click(); await p.waitForSelector('#dlg .pitch');
+  await p.goto(U + '#words'); await p.waitForSelector('.it'); await p.locator('[data-act=wlv]').last().click(); await p.waitForTimeout(150); await p.fill('#search', w); await p.waitForFunction(x => document.querySelector('.it .w')?.textContent === x, w); await p.locator('.it').first().click(); await p.waitForSelector('#dlg .pitch');
   assert.equal(await p.locator('#dlg .contour').first().textContent(), k); assert((await p.textContent('#dlg .tonecap')).startsWith(hl), w + (await p.textContent('#dlg .tonecap')));
   if (dir && w === '妹') await p.screenshot({ path: dir + '/tone-tail.png' });
   await p.click('#dlg .pitch'); await p.waitForSelector('#tone[open]'); const t = await p.textContent('#tone'); assert(t.includes(hl + '，' + kind), w); assert(!/undefined|NaN/.test(t)); if (w === '卵') assert(t.includes('也有人读 ⓪')); assert.equal(await p.locator('.tt tr.on').count(), 1);

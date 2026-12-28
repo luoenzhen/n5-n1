@@ -6,7 +6,7 @@ import sys,os,re,json,glob,io,wave
 H=os.path.dirname(os.path.abspath(__file__)); D=H+'/../'; sys.path.insert(0,H)
 F,M,F2,F3,M2,M3=16,11,2,8,21,52      # sora, takehiro, metan, tsumugi, mesuo, akashi
 O=json.load
-def rows(p): return [r for l in '54321' for r in O(open(f'{D}data/{p}{l}.json'))]
+def rows(p): return [r for l in ('543210' if p=='n' else '54321') for r in O(open(f'{D}data/{p}{l}.json'))]
 SPOKEN={ # lines the front end gets wrong however they are spelled: the exact sounds, by the start of the text
  '人はいさ':"ヒトワ'/イ'サ、ココロ'モ/シラ'ズ、フル'サトワ、ハナ'ゾ/ムカシノ'、カ'ニ/ニオイケ'ル",
  '烏の寝どころへ':"カ'ラスノ、ネドコロエ'/イ_クトテ'、ミツヨツ'、_フタツミツ'ナド、トビイソグ'サエ、ア'ワレナリ",
@@ -45,7 +45,7 @@ if sys.argv[1]=='index':
         a=L(f's{p//10}');k=0;q=[]
         for r in G[p:p+10]: q.append(a[k:k+len(r[5])]); k+=len(r[5])
         s.append(q)
-    json.dump({'kana':O(open(H+'/kana_lengths.json')),'f':[L(f'f{i}') for i in range(107)],'m':[L(f'm{i}') for i in range(107)],'s':s,'rd':{n[3:]:L(n) for n in P if n[:3]=='rd-'},'t':{n[1]:L(n) for n in P if re.fullmatch('t[1-5]',n)}},open(D+'data/voice.json','w'),separators=(',',':'))
+    json.dump({'kana':O(open(H+'/kana_lengths.json')),'f':[L(n) for n in P if re.fullmatch(r'f\d+',n)],'m':[L(n) for n in P if re.fullmatch(r'm\d+',n)],'s':s,'rd':{n[3:]:L(n) for n in P if n[:3]=='rd-'},'t':{n[1]:L(n) for n in P if re.fullmatch('t[1-5]',n)}},open(D+'data/voice.json','w'),separators=(',',':'))
     print('ok',len(P),'packs',os.path.getsize(D+'data/voice.json')); sys.exit()
 import numpy as np, lameenc, pyopenjtalk
 from build_gaudio import prepare
@@ -85,12 +85,15 @@ def from_features(f):
     assert k==len(ms),(k,len(ms)); return out
 import build_audio as BA
 SAY={int(k):v['say'] for k,v in O(open(H+'/word_fixes.json')).items() if 'say' in v} # words said as two groups
+TWO={int(k):v for k,v in O(open(H+'/advanced/say.json')).items()} # four-character words
 OTHER={int(k):v['voice'] for k,v in O(open(H+'/word_fixes.json')).items() if 'voice' in v}
 def word_kana(r):
     if r[0] in SAY: return SAY[r[0]]
+    if r[0] in TWO: return '/'.join(kana_of(morae(BA.kata(h)),n) for h,n in TWO[r[0]])
     w=re.sub('〜','',r[1]); k=BA.kata(re.sub('〜','',r[2])); acc=r[4]; n=pyopenjtalk.run_frontend(w); read=''.join(x['read'] for x in n if x['pos']!='記号')
     ok=read.replace('ヲ','オ')==k.replace('ヲ','オ') and not (n[0]['pos']=='助詞' and n[0]['string'] in('は','へ') and len(n)>1); m=re.match('[⓪①②③④⑤⑥⑦⑧⑨⑩]',acc); a='⓪①②③④⑤⑥⑦⑧⑨⑩'.index(m[0]) if m else None
     if ok and (a is None or re.search('[-+]',acc.split(',')[0]) or 'ヲ' in k or BA.mora(k)>9): return from_features(n)
+    if not ok and '+' in acc: return from_features(pyopenjtalk.run_frontend(r[2]))
     ms=morae(''.join(x['pron'] for x in n if x['pos']!='記号') if ok else BA.heur(k,'動1' in r[5])); return kana_of(ms,min(a or 0,len(ms)))
 READ=O(open(H+'/test_readings.json'))
 from voicevox_core.blocking import Onnxruntime,OpenJtalk,Synthesizer,VoiceModelFile

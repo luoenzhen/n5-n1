@@ -80,6 +80,7 @@ async function pages() {
   const p = await page(cards, { kanaSkip: true });
   for (const h of ['today', 'words', 'grammar', 'tests', 'progress', 'prefs']) { await go(p, h); await look(p, h); }
   await go(p, 'words'); await p.locator('.it').nth(3).tap(); await p.waitForSelector('dialog[open]'); await look(p, 'word-detail'); await p.locator('#dlg .pitch').tap(); await p.waitForSelector('#tone[open]'); await look(p, 'tone'); await p.locator('[data-act=tshut]').tap(); await p.locator('[data-act=shut]').tap();
+  await go(p, 'words'); await p.locator('[data-act=wlv][data-v="5"]').tap(); await p.waitForSelector('#theme'); await p.waitForSelector('.it'); await look(p, 'advanced'); await p.selectOption('#theme', '惯用句与谚语'); await p.locator('.it', { hasText: '虎穴' }).tap(); await p.waitForSelector('dialog[open]'); await look(p, 'proverb'); await p.locator('[data-act=shut]').tap(); await p.locator('[data-act=wlearn]').tap(); await p.waitForSelector('.sign .word'); await look(p, 'advanced-learn'); await p.locator('[data-act=quit]').tap(); await p.locator('[data-act=wlv][data-v="0"]').tap(); await p.waitForSelector('.it');
   await go(p, 'grammar'); await p.locator('.it').nth(5).tap(); await p.waitForSelector('dialog[open]'); await look(p, 'grammar-detail'); await p.locator('[data-act=shut]').tap();
   await go(p, 'kana'); await p.waitForSelector('.kcell'); await look(p, 'kana');
   for (const k of ['あ', 'む', 'ん', 'ぽ', 'りょ']) { // tapping any kana shows it where the learner is looking

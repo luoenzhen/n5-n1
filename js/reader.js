@@ -165,7 +165,7 @@ export function makeReader(ctx) {
   let index = null;
   async function wordIndex() {
     if (index) return index;
-    await Promise.all([0, 1, 2, 3, 4].map(loadLevel));
+    await Promise.all([0, 1, 2, 3, 4, 5].map(loadLevel));
     const exact = new Map(), stem = new Map();
     for (const w of word) {
       const t = w.w.replace(/〜/g, ''), kana = !/[一-鿿々ァ-ヺ]/.test(t);

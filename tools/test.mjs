@@ -17,8 +17,8 @@ for(const [a,b] of Object.entries({shigoto:'しごと',gakkou:'がっこう',kon
 assert.equal(K.normKana('コーヒー'),'こーひー');assert.equal(K.normKana('〜かい'),'かい');
 assert.equal(K.pitch('しごと','⓪').map(x=>+x.high).join(''),'011');assert.equal(K.pitch('かたむく','③').map(x=>+x.high).join(''),'0110');assert.equal(K.pitch('いふく','①').map(x=>+x.high).join(''),'100');
 assert.equal(K.pitch('〜かい','①').map(x=>x.t+(+x.high)).join(''),'か1い0');assert.equal(K.pitch('どういたしまして','①+④'),null);assert.equal(K.pitch('ことたりる','⓪④,②+⓪').length,5);for (const [k,v,ok] of [['きんようび','kinyoubi',1],['きんようび','kinnyoubi',1],['きんようび',"kin'youbi",1],['こんにちは','konnichiwa',1],['こんにちは','こんにちわ',0],['はは','hawa',0],['こんな','konna',1],['こんな','kona',0],['たんい','tanni',1],['たんい','tani',0],['ほんや','honya',1],['コーヒー','ko-hi-',1],['ざっし','zasshi',1],['つづく','tsuzuku',1],['つづく','tuduku',1],['つづく','つずく',0],['ちぢむ','chijimu',1],['いっぽんぢょうし','ippondyoushi',1],['いっぽんぢょうし','ipponjoushi',1]]) assert.equal(K.acceptsKana(k,v),!!ok,k+' '+v);assert.deepEqual(K.furigana('右[みぎ]に 傾[かたむ]く'),[['右','みぎ'],['に',null],['傾','かたむ'],['く',null]]);
-const all=['n5','n4','n3','n2','n1'].flatMap(l=>JSON.parse(fs.readFileSync(new URL(`../data/${l}.json`,import.meta.url))));
-assert(all.every((r,i)=>r[0]===i));assert.equal(all.length,10654);
+const all=['n5','n4','n3','n2','n1','n0'].flatMap(l=>JSON.parse(fs.readFileSync(new URL(`../data/${l}.json`,import.meta.url))));
+assert(all.every((r,i)=>r[0]===i));assert.equal(all.length,11061);
 let few=0,nk=0,typed=0;for(const r of all){if(/[一-鿿々]/.test(r[1])){nk++;const w=K.wrongReadings(r[1],r[2]);assert(!w.includes(r[2]));if(w.length<3)few++}}
 console.log('kanji words',nk,'with <3 generated distractors',few);
 const wset=new Set(all.map(r=>r[1]));console.log('false friends missing',Object.keys(FALSE_FRIENDS).filter(w=>!wset.has(w)));
