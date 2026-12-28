@@ -58,7 +58,7 @@ def kana_of(ms,acc): # AquesTalk-style notation: ' after the accented mora, _ be
     s=''.join(('_' if d and k[-1:] not in 'ッンアイウエオ' else '')+k+("'" if i==acc-1 else '') for i,(k,d) in enumerate(ms)); return s if acc else s+"'"
 def from_features(f):
     """accent phrases as decided by the text front end"""
-    ms=morae(''.join(x['pron'] for x in f if x['pos']!='記号')); lab=pyopenjtalk.make_label(f); out='';k=0;i=0;pause=False
+    ms=morae(''.join(x['pron'] for x in f)); lab=pyopenjtalk.make_label(f); out='';k=0;i=0;pause=False
     while i<len(lab):
         ph=re.search(r'-(.+?)\+',lab[i])[1]
         if ph in('sil','pau'):

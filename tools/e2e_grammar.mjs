@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert';
 import fs from 'node:fs';
 const { chromium } = createRequire('/')('playwright');
-const [, , which, dir] = process.argv, U = 'http://localhost:8123/index.html';
+const [, , which, dir] = process.argv, U = process.env.APP || 'http://localhost:8123/index.html';
 const b = await chromium.launch(), errs = [];
 let last;
 process.on('uncaughtException', async e => {
@@ -106,9 +106,9 @@ if (which === 'types') {
 }
 if (which === 'audio') {
   const q = await page(); await q.goto(U);
+  await q.addScriptTag({path:new URL('hear.js',import.meta.url).pathname});
   const [secs, bad] = await q.evaluate(async () => {
-    const o = AudioBufferSourceNode.prototype.start, d = [], bad = [];
-    AudioBufferSourceNode.prototype.start = function () { d.push(this.buffer.duration); return o.call(this); };
+    const d = [], bad = []; _hear(x => d.push(x));
     const A = await import('./js/audio.js'); await A.loadVoice();
     const L = (await (await fetch('data/voice.json')).json()).s;
     for (let n = 0; n < 76; n++) { const s = (await (await fetch(`audio/v/s${n}.mp3`)).arrayBuffer()).byteLength; if (s !== L[n].flat().reduce((x, y) => x + y, 0)) bad.push(n); }

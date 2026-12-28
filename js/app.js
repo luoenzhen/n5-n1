@@ -626,7 +626,8 @@ function finish() {
 
 /* ---------- kana page ---------- */
 let kv = { kata: false, sel: 'あ' };
-function viewKana() {
+function viewKana(keep) {
+  if (keep !== true) kv.open = false;
   const cell = k => k === '　' ? '<span></span>' : `<button class="kcell${card(k) || pref('kanaSkip') ? ' known' : ''}" data-act="kana" data-k="${k}" aria-current="${kv.sel === k}"><b lang="ja">${k}</b><span>${K.romajiOf(k)}</span></button>`;
   const t = k => kv.kata ? K.toKata(k) : k;
   main.innerHTML = `<div class="wrap"><section><h1>五十音</h1><p class="muted" style="margin:10px 0 18px">点一个假名，听发音、看笔顺。底部有蓝线的是学过的。</p>
@@ -636,7 +637,14 @@ function viewKana() {
     <div class="kside" id="kside"></div></div></section></div>`;
   loadStrokes().then(showKana);
 }
-function showKana(play) { const el = $('#kside'); if (!el) return; el.innerHTML = kanaCard(kv.sel, card(kv.sel), true); if (play === true) animate(el); }
+function showKana(play) {
+  const el = $('#kside'); if (!el) return;
+  el.innerHTML = kanaCard(kv.sel, card(kv.sel), true) + '<button class="kshut" data-act="kshut" aria-label="关闭">✕</button>'; if (play === true) animate(el);
+  el.parentElement.classList.toggle('open', !!kv.open); // on a phone the card is a panel at the bottom, where the finger already is
+  if (!kv.open || getComputedStyle(el).position !== 'fixed') return;
+  const c = main.querySelector('.kcell[aria-current=true]'), over = c ? c.getBoundingClientRect().bottom + 10 - el.getBoundingClientRect().top : 0;
+  if (over > 0) scrollBy({ top: over, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+}
 
 /* ---------- words page ---------- */
 let wv = { lv: null, q: '', f: 'all', n: 60 }, gv = { lv: null, q: '', f: 'all', n: 60 };
@@ -711,7 +719,7 @@ function viewPrefs() {
   ${sel('furi', '例句假名标注', '', [[true, '显示'], [false, '隐藏']])}
   ${sel('auto', '自动播放发音', '', [[true, '开'], [false, '关']])}
   ${sel('voice', '单词的声音', A.hasVoice() ? '语法例句和常用语男女声交替，会话里每个角色声音不同。单词例句用设备的日语语音。' : '单词例句要用设备的日语语音，这台设备没有，所以不能朗读；其他内容不受影响。', [['f', '女声'], ['m', '男声'], ['mix', '男女交替'], ['device', '设备语音']])}
-  ${sel('speed', '发音速度', '单词、例句、五十音和听力都按这个速度播放，音调不变。<button class="link" data-act="tryVoice">试听句子</button> <button class="link" data-act="tryWord">试听单词</button>', [[.65, '很慢'], [.8, '慢一点'], [1, '正常']])}</section>
+  ${sel('speed', '发音速度', '单词、例句、五十音和听力都按这个速度播放，音调不变。<button class="link" data-act="tryVoice">试听句子</button> <button class="link" data-act="tryWord">试听单词</button><br>手机听不到时，请调高媒体音量；在微信里打开的，请改用系统浏览器。', [[.65, '很慢'], [.8, '慢一点'], [1, '正常']])}</section>
   <section style="padding-top:0" class="stackv"><h2>备份</h2><p class="muted">${{ local: '进度目前只保存在这个浏览器里，建议偶尔备份。', connecting: '正在连接云端。', error: '暂时连不上云端，进度先保存在这个浏览器里，连上后自动同步。' }[D.sync.state] || '进度会同步到你的 Claude 账号，换设备打开这个页面就能接着学。'}</p>
   <div class="row"><button class="btn small" data-act="save" id="dl" hidden>下载备份文件</button><button class="btn small" data-act="copy">复制备份</button></div>
   <label for="restore" style="display:block">恢复：粘贴备份内容，或选择备份文件</label><textarea id="restore" spellcheck="false"></textarea>
@@ -746,8 +754,8 @@ const act = {
   opt: b => choose(+b.dataset.i), submit: () => submit(false), giveup: () => submit(true), reveal: () => resolve(true), rate: b => rateIt(b.dataset.g), undo,
   say: () => say($('#dlg').open ? openId : s?.q ? s.q.id : kv.sel), sent: b => A.sayText(b.dataset.t), redraw: () => animate(main), tryWord: () => A.sayWord(1014, 'さくら').catch(() => toast('发音没有加载出来，请检查网络。')), tryVoice: () => A.saySentence(12, 0, '').catch(() => toast('发音没有加载出来，请检查网络。')),
   mark: b => { const id = isG(b.dataset.id) ? b.dataset.id : +b.dataset.id, on = !marked(id); D.put('marks', id, [on ? 1 : 0, now()]); b.setAttribute('aria-pressed', on); toast(on ? '已收藏' : '已取消收藏'); },
-  kana: b => { kv.sel = b.dataset.k; main.querySelectorAll('.kcell').forEach(x => x.setAttribute('aria-current', x === b)); showKana(true); say(kv.sel); },
-  kset: b => { kv.kata = b.dataset.v === '1'; kv.sel = kv.kata ? K.toKata(kv.sel) : K.toHira(kv.sel); viewKana(); },
+  kana: b => { kv.sel = b.dataset.k; main.querySelectorAll('.kcell').forEach(x => x.setAttribute('aria-current', x === b)); kv.open = true; showKana(true); say(kv.sel); }, kshut: () => { kv.open = false; $('#kside').parentElement.classList.remove('open'); main.querySelector('.kcell[aria-current=true]')?.focus({ preventScroll: true }); },
+  kset: b => { kv.kata = b.dataset.v === '1'; kv.sel = kv.kata ? K.toKata(kv.sel) : K.toHira(kv.sel); viewKana(true); },
   kfree: b => begin('free', shuffle(K.groupKana(b.dataset.g, kv.kata)).slice(0, 25)),
   wlv: b => { cur().lv = +b.dataset.v; cur().n = 60; viewWords(); }, wf: b => { cur().f = b.dataset.v; cur().n = 60; viewWords(); }, wmore: () => { cur().n += 60; listWords(); }, wretry: () => listWords(),
   wfree: () => begin('free', shuffle([...hits]).slice(0, 20)), open: b => openWord(isG(b.dataset.id) ? b.dataset.id : +b.dataset.id),
@@ -776,6 +784,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => { const k = e.target.dataset?.pref; if (k) { setPref(k, JSON.parse(e.target.value)); if (k === 'level') wv.lv = gv.lv = null; applyPrefs(); toast('已保存'); } });
 document.addEventListener('keydown', e => {
   if (exam.active() && !e.ctrlKey && !e.metaKey && !e.altKey) return exam.key(e);
+  if (e.key === 'Escape' && !$('#dlg').open && !$('#tone').open && $('.kana-page.open')) return act.kshut();
   if (!s || $('#dlg').open || $('#tone').open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
   const typing = e.target.id === 'answer' && s.q?.res == null;
   if (e.key === 'Escape') return quit();

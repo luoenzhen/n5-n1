@@ -1,12 +1,12 @@
 // Drives the page in Chromium against a fake page database. usage: node e2e.mjs <flow|sync|looks> <shot dir>
 import {createRequire} from 'node:module';const {chromium}=createRequire('/')('playwright');import assert from 'node:assert';
-const [,,which,dir]=process.argv, URL_='http://localhost:8123/index.html';
+const [,,which,dir]=process.argv, URL_=process.env.APP||'http://localhost:8123/index.html';
 const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});const errs=[];
 let last;process.on('uncaughtException',async e=>{console.log(String(e.stack).slice(0,900));await last?.screenshot({path:dir+'/fail.png'}).catch(()=>{});process.exit(1)});
 const store={};// server side
 async function page(opt={},init){const c=await b.newContext({locale:'zh-CN',viewport:{width:1100,height:820},...opt});const p=await c.newPage();p.setDefaultTimeout(6000);last=p;
   p.on('pageerror',e=>errs.push(String(e)));p.on('console',m=>{if(m.type()==='error'&&!/fonts|ERR_|Failed to load/.test(m.text()))errs.push(m.text())});
-  p.on('response',r=>{if(r.status()>=400&&r.url().includes('8123')&&!r.url().includes('favicon'))errs.push(r.status()+r.url())});
+  p.on('response',r=>{if(r.status()>=400&&r.url().includes('localhost')&&!r.url().includes('favicon'))errs.push(r.status()+r.url())});
   if(init)await init(p);return p}
 const fakeDb=async p=>{
   await p.exposeFunction('_get',()=>store);
@@ -41,7 +41,7 @@ if(which==='flow'){
   const log=Object.values(e.docs['log-'+new Date(Date.now()-144e5).getFullYear()])[0];assert.deepEqual(log.slice(0,4),[5,0,5,5]);
   await q.screenshot({path:dir+'/end.png'});await q.click('text=返回');await q.waitForSelector('text=今天的任务完成了');
   // audio really decodes and plays
-  const played=await q.evaluate(async()=>{const o=AudioBufferSourceNode.prototype.start;let d=[];AudioBufferSourceNode.prototype.start=function(){d.push(this.buffer.duration);return o.call(this)};const A=await import('./js/audio.js');for(const i of[0,99,100,5555,10653])await A.sayWord(i,'x');await A.sayKana('a');await A.sayKana('zyu');return d});
+  await q.addScriptTag({path:new URL('hear.js',import.meta.url).pathname});const played=await q.evaluate(async()=>{let d=[];_hear(x=>d.push(x));const A=await import('./js/audio.js');for(const i of[0,99,100,5555,10653])await A.sayWord(i,'x');await A.sayKana('a');await A.sayKana('zyu');return d});
   console.log('audio seconds',played.map(x=>x.toFixed(2)).join());assert(played.length===7&&played.every(x=>x>.15&&x<4));
 }
 if(which==='types'){

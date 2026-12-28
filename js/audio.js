@@ -23,14 +23,61 @@ async function pack(name) {
   }
   return packs.get(name);
 }
+// One word is a few KB inside a file of several hundred, so only its own bytes are fetched. A server that
+// cannot send part of a file answers with all of it, which is then kept like any other pack.
+const clips = new Map();
+const PARTIAL = /^v\/[fmst]\d/; // texts and kana are played through, so those come whole
+async function clip(name, from, size) {
+  if (packs.has(name) || !PARTIAL.test(name)) return (await pack(name)).slice(from, from + size);
+  const key = name + ':' + from;
+  if (!clips.has(key)) {
+    clips.set(key, part(name, from, size).catch(e => { clips.delete(key); throw e; }));
+    if (clips.size > 80) clips.delete(clips.keys().next().value);
+  }
+  return (await clips.get(key)).slice(0); // decoding empties the buffer it is given
+}
+async function part(name, from, size) {
+  const r = await fetch(`audio/${name}.mp3`, { headers: { Range: `bytes=${from}-${from + size - 1}` } });
+  if (r.status === 206 && (r.headers.get('content-range') || '').startsWith(`bytes ${from}-`)) { const b = await r.arrayBuffer(); if (b.byteLength === size) return b; }
+  else if (r.status === 200) { const b = await r.arrayBuffer(); packs.set(name, Promise.resolve(b)); return b.slice(from, from + size); }
+  return (await pack(name)).slice(from, from + size);
+}
 // data/voice.json: byte lengths of every clip. f/m = words by voice, s = grammar sentences, rd = texts, t = tests, kana = [start, length]
 let ready = null;
 export const loadVoice = () => ready ||= load('data/voice.json', 'json').then(x => (lens = x)).catch(e => { ready = null; throw e; });
 const span = (list, i) => { let at = 0; for (let k = 0; k < i; k++) at += list[k]; return [at, list[i]]; };
-export function unlock() {
-  ctx ||= new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state !== 'running') ctx.resume();
+// Sound comes out of an ordinary media element. Web Audio alone is silent on an iPhone whose side switch is on
+// mute, and in some in-app browsers, without reporting anything; it is only the fallback here.
+let el = null, freed = false, webOnly = false, url = '', finish = () => {};
+function wav(x, sr, gain) {
+  const v = new DataView(new ArrayBuffer(44 + x.length * 2)), t = (at, s) => { for (let i = 0; i < 4; i++) v.setUint8(at + i, s.charCodeAt(i)); };
+  t(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); t(8, 'WAVE'); t(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); t(36, 'data'); v.setUint32(40, x.length * 2, true);
+  for (let i = 0; i < x.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i] * gain)) * 32767, true);
+  return URL.createObjectURL(new Blob([v.buffer], { type: 'audio/wav' }));
 }
+export function unlock() { // called on every tap: phones only allow sound that a tap has started
+  ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state !== 'running') ctx.resume()?.catch?.(() => {});
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
+  if (freed || webOnly || (el && !el.paused)) return;
+  if (!el) { el = new Audio(); el.setAttribute('playsinline', ''); el.preload = 'auto'; }
+  el.src = url = wav(new Float32Array(1200), 24000, 1); // a moment of silence lets this element play later, after a download
+  el.play().then(() => { freed = true; }).catch(() => {});
+}
+const decode = bytes => new Promise((ok, no) => { ctx.decodeAudioData(bytes, ok, no)?.catch?.(() => {}); }); // older Safari has no promise here
+async function throughElement(x, sr, gain, t) { // true = playing, false = overtaken by another clip, null = this browser refused
+  if (webOnly || !el) return null;
+  const old = url, done = new Promise(r => { finish = r; }), mine = finish; ended = done;
+  el.onended = () => mine(t === ticket);
+  el.src = url = wav(x, sr, gain); if (old) URL.revokeObjectURL(old);
+  try { await el.play(); freed = true; return t === ticket; } catch (e) {
+    if (t !== ticket) { mine(false); return false; }
+    if (e.name === 'NotSupportedError') webOnly = true;
+    return null;
+  }
+}
+function hush() { ++ticket; synth?.cancel(); finish(false); if (el && freed) el.pause(); try { node?.stop(); } catch { /* already ended */ } }
 let ticket = 0;
 async function play(name, from, size) {
   const t = ++ticket;
@@ -38,25 +85,25 @@ async function play(name, from, size) {
   const key = [name, from, opts.speed].join();
   let buf = last.key === key ? last.buf : null;
   if (!buf) {
-    const raw = await ctx.decodeAudioData((await pack(name)).slice(from, from + size));
-    if (t !== ticket) return;
+    const raw = await decode(await clip(name, from, size));
+    if (t !== ticket) return false;
     buf = await stretch(ctx, raw, opts.speed / RECORDED); last = { key, buf };
   }
   if (t !== ticket) return false;
   try { node?.stop(); } catch { /* already ended */ }
-  synth?.cancel();
-  node = ctx.createBufferSource();
-  const x = buf.getChannelData(0), gain = ctx.createGain(); let peak = 0;
+  synth?.cancel(); finish(false);
+  const x = buf.getChannelData(0); let peak = 0;
   for (let i = 0; i < x.length; i += 3) peak = Math.max(peak, Math.abs(x[i]));
-  gain.gain.value = Math.min(4, 0.8 / (peak || 1)); // the kana recordings are much quieter than the words
-  node.buffer = buf; node.connect(gain).connect(ctx.destination); node.start();
+  const loud = Math.min(4, 0.8 / (peak || 1)); // the kana recordings are much quieter than the words
+  const out = await throughElement(x, buf.sampleRate, loud, t);
+  if (out !== null) return out;
+  node = ctx.createBufferSource(); const gain = ctx.createGain(); gain.gain.value = loud; node.buffer = buf; node.connect(gain).connect(ctx.destination); node.start();
   const me = node; ended = new Promise(r => { me.onended = () => r(t === ticket); });
   return true;
 }
 function speak(text) {
   if (!voice) return;
-  ++ticket; try { node?.stop(); } catch { /* already ended */ }
-  synth.cancel();
+  hush();
   const u = new SpeechSynthesisUtterance(text);
   u.voice = voice; u.lang = 'ja-JP'; u.rate = opts.speed;
   synth.speak(u);
@@ -64,7 +111,7 @@ function speak(text) {
 export const sayText = speak;
 let ended = Promise.resolve(false);
 const through = async (...clip) => (await play(...clip)) && ended; // resolves when the clip is over: true, or false if it was cut off
-export function stop() { ++ticket; synth?.cancel(); try { node?.stop(); } catch { /* already ended */ } }
+export const stop = () => hush();
 export async function sayWord(id, kana) {
   if (opts.voice === 'device' && voice) return speak(kana.replace(/〜/g, ''));
   await loadVoice();
@@ -81,4 +128,7 @@ export async function saySentence(g, i, text) { // grammar examples: ten points 
 }
 export async function sayLine(id, i) { await loadVoice(); return through('v/rd-' + id, ...span(lens.rd[id], i)); } // texts, dialogues, phrases
 export async function sayTest(level, i) { await loadVoice(); return play('v/t' + level, ...span(lens.t[level], i)); }
-export const preload = id => { loadVoice().catch(() => {}); if (opts.voice !== 'device') pack('v/' + (opts.voice === 'm' ? 'm' : 'f') + Math.floor(id / 100)).catch(() => {}); };
+export async function preload(id) { // the next word, so that it starts at once
+  if (opts.voice === 'device' && voice) return;
+  try { await loadVoice(); const p = Math.floor(id / 100); for (const v of opts.voice === 'mix' ? 'fm' : opts.voice === 'm' ? 'm' : 'f') clip('v/' + v + p, ...span(lens[v][p], id % 100)).catch(() => {}); } catch { /* it will be fetched when played */ }
+}

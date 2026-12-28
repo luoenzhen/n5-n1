@@ -1,7 +1,7 @@
 // Pitch accent line and its explanation. usage: node e2e_tone.mjs [shot dir]
 import { createRequire } from 'node:module'; import assert from 'node:assert';
 const { chromium } = createRequire('/')('playwright'), dir = process.argv[2], U = process.env.APP || 'http://localhost:8123/index.html', b = await chromium.launch(), errs = [];
-const open = async (vp, scheme) => { const p = await (await b.newContext({ viewport: vp, colorScheme: scheme || 'light' })).newPage(); p.setDefaultTimeout(7000); p.on('pageerror', e => errs.push(String(e))); await p.addInitScript(() => { localStorage.setItem('jp-progress-1', JSON.stringify({ docs: { prefs: { kanaSkip: [true, 1], npd: [5, 1], gpd: [0, 1] } }, dirty: {} })); window._n = 0; const o = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function () { _n++; return o.call(this); }; }); return p; };
+const open = async (vp, scheme) => { const p = await (await b.newContext({ viewport: vp, colorScheme: scheme || 'light' })).newPage(); p.setDefaultTimeout(7000); p.on('pageerror', e => errs.push(String(e))); await p.addInitScript({path:new URL('hear.js',import.meta.url).pathname}); await p.addInitScript(() => { localStorage.setItem('jp-progress-1', JSON.stringify({ docs: { prefs: { kanaSkip: [true, 1], npd: [5, 1], gpd: [0, 1] } }, dirty: {} })); window._n = 0; _hear(() => _n++); }); return p; };
 const p = await open({ width: 390, height: 760 });
 // [search, low/high, type]: one of each kind, a one-sound word, two accents, a long word
 for (const [w, k, hl, kind] of [['選ぶ', 'えらぶ', '低高低', '中高型'], ['猫', 'ねこ', '高低', '头高型'], ['桜', 'さくら', '低高高', '平板型'], ['妹', 'いもうと', '低高高高', '尾高型'], ['卵', 'たまご', '低高低', '中高型'], ['木', 'き', '高', '头高型']]) {

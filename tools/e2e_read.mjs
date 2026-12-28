@@ -11,10 +11,11 @@ async function page(prefs = { kanaSkip: true }, vp = { width: 1000, height: 800 
   const p = await (await b.newContext({ locale: 'zh-CN', viewport: vp })).newPage(); p.setDefaultTimeout(7000); last = p;
   p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error' && !/fonts|ERR_|Failed to load/.test(m.text())) errs.push(m.text()); });
   p.on('response', r => { if (r.status() >= 400 && !/fonts|favicon/.test(r.url())) errs.push(r.status() + ' ' + r.url()); });
+  await p.addInitScript({path:new URL('hear.js',import.meta.url).pathname});
   await p.addInitScript(t => {
     if (!localStorage.getItem('jp-progress-1')) localStorage.setItem('jp-progress-1', t);
     // clips end at once, so a whole text can be played through in a test
-    window._clips = []; const o = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function () { _clips.push(this.buffer.duration); if (!window._real) { const c = this.context.createBuffer(1, 480, this.buffer.sampleRate); const n = this; Object.getOwnPropertyDescriptor(AudioBufferSourceNode.prototype, 'loop'); setTimeout(() => { try { n.stop(); } catch {} }, 20); void c; } return o.call(this); };
+    window._clips = []; _hear(x => _clips.push(x), () => !window._real);
   }, JSON.stringify({ docs: { prefs: Object.fromEntries(Object.entries(prefs).map(([k, v]) => [k, [v, 1]])) }, dirty: {} }));
   return p;
 }
@@ -65,7 +66,8 @@ if (which === 'phrase') {
 if (which === 'audio') { // every file has exactly the bytes the index says, every item has a recording, and a sample of each kind decodes
   const V = J('voice'), size = n => fs.statSync(new URL(`../audio/${n}.mp3`, import.meta.url)).size, sum = a => a.flat().reduce((x, y) => x + y, 0); let n = 0;
   const same = (f, L) => { assert.equal(size('v/' + f), sum(L), f); assert(L.flat().every(v => v > 400), f + ' has a missing clip'); n += L.flat().length; };
-  for (const v of 'fm') { assert.equal(sum(V[v].map(x => x.length)), 10654); V[v].forEach((L, i) => same(v + i, L)); } V.s.forEach((L, i) => same('s' + i, L)); for (const [k, L] of Object.entries(V.rd)) same('rd-' + k, L); for (const [k, L] of Object.entries(V.t)) same('t' + k, L);
+  const G = [5, 4, 3, 2, 1].flatMap(l => J('g' + l)), mute = (f, L, says) => { assert.equal(size('v/' + f), sum(L), f); L.flat().forEach((v, i) => says[i] ? assert(v > 400, f + ' ' + i) : assert.equal(v, 0, f + ' ' + i)); n += L.flat().length; }; // lines that compare forms with an arrow are not read out
+  for (const v of 'fm') { assert.equal(sum(V[v].map(x => x.length)), 10654); V[v].forEach((L, i) => same(v + i, L)); } V.s.forEach((L, i) => mute('s' + i, L, G.slice(i * 10, i * 10 + 10).flatMap(g => g[5].map(e => !/→|／/.test(e[0]))))); for (const [k, L] of Object.entries(V.rd)) same('rd-' + k, L); for (const [k, L] of Object.entries(V.t)) same('t' + k, L);
   assert.equal(V.s.flat().length, 755); for (const [f, id] of [['texts', x => x.id], ['talks', x => x.id], ['phrases', (_, i) => 'p' + i]]) J(f).forEach((x, i) => assert.equal(V.rd[id(x, i)].length, (x.lines || x.items).length + (f === 'talks' ? 1 : 0), id(x, i)));
   const p = await page(); await p.goto(U); const s = await p.evaluate(async () => { window._real = true; const A = await import(new URL('js/audio.js', location.href)), out = []; const go = async (what, f) => { _clips.length = 0; await f(); out.push([what, _clips[0]]); };
     for (const v of ['f', 'm']) { A.opts.voice = v; for (let i = 7; i < 10654; i += 430) await go(v + i, () => A.sayWord(i, '')); } for (let g = 0; g < 755; g += 40) await go('g' + g, () => A.saySentence(g, 1, '')); for (const id of ['e1', 'e20', 's6', 'l1', 'k4', 'p3']) for (const i of [0, 2]) await go(id, () => A.sayLine(id, i).then(() => {})); for (const l of [5, 1]) await go('t' + l, () => A.sayTest(l, 0)); await go('kana', () => A.sayKana('a')); A.stop(); return out; });

@@ -68,7 +68,7 @@ if (which === 'papers') { // every level builds, options are distinct, and every
     const x = await exam(p); assert.equal(x.qs.length, 30);
     for (const q of x.qs) { assert.equal(new Set(q.o).size, 4, JSON.stringify(q.o)); assert(q.r >= 0 && q.why); }
     if (!k) {
-      const s = await p.evaluate(async qs => { const o = AudioBufferSourceNode.prototype.start, d = []; AudioBufferSourceNode.prototype.start = function () { d.push(this.buffer.duration); return o.call(this); }; const A = await import(new URL('js/audio.js', location.href)); for (const q of qs) await A.sayTest(...q.a); AudioBufferSourceNode.prototype.start = o; return d; }, x.qs.filter(q => q.a));
+      await p.addScriptTag({path:new URL('hear.js',import.meta.url).pathname}); const s = await p.evaluate(async qs => { const d = [], off = _hear(x => d.push(x)); const A = await import(new URL('js/audio.js', location.href)); for (const q of qs) await A.sayTest(...q.a); off(); return d; }, x.qs.filter(q => q.a));
       console.log('N' + (5 - l), 'listening seconds', s.map(v => v.toFixed(0)).join()); assert.equal(s.length, 5); assert(s.every(v => v > 2 && v < 90));
     }
     await p.keyboard.press('Escape'); await p.click('[data-act=xdrop]');
