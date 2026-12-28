@@ -54,18 +54,21 @@ export function makeExam(ctx) {
     main.innerHTML = '<div class="lesson"><div class="end"><h1>题目没有加载出来</h1><p class="muted">请检查网络后重试。</p><div class="row"><button class="btn main" data-act="xretry">重试</button><button class="btn" data-act="xleave">返回</button></div></div></div>';
     retry = again;
   }
-  let retry = null, busy = false, from = 0;
+  let retry = null, busy = false, from = 0, run = 0; // run changes when the test screen is closed
   async function start(kind, lv = null) {
     if (busy) return; busy = true; wait('正在出题…');
+    const me = ++run;
     try {
-      x = { kind, lv, at: 0, ans: [], qs: kind === 'level' ? await levelPaper(lv) : await placeBlock(-1), secs: 0 };
+      const qs = kind === 'level' ? await levelPaper(lv) : await placeBlock(-1);
+      if (me !== run) return;
+      x = { kind, lv, at: 0, ans: [], qs, secs: 0 };
       from = Date.now(); store(); draw();
-    } catch (e) { x = null; failed(e, () => start(kind, lv)); }
-    busy = false;
+    } catch (e) { if (me === run) { x = null; failed(e, () => start(kind, lv)); } }
+    finally { if (me === run) busy = false; }
   }
-  function resume() { x = saved(); if (!x) return route(); from = Date.now(); show(); draw(); }
+  function resume() { run++; x = saved(); if (!x) return route(); from = Date.now(); show(); draw(); }
   const clock = () => { x.secs += Math.min(180, Math.round((Date.now() - from) / 1000)); from = Date.now(); };
-  function leave() { A.stop(); if (x && !x.over) { clock(); store(); toast('测试已保存，可以稍后继续'); } x = null; on = false; document.body.classList.remove('study'); route(); }
+  function leave() { run++; busy = false; A.stop(); if (x && !x.over) { clock(); store(); toast('测试已保存，可以稍后继续'); } x = null; on = false; document.body.classList.remove('study'); route(); }
 
   const text = t => (/[ぁ-ヺ]/.test(t) ? `<span lang="ja">${rubyG(t)}</span>` : rubyG(t)).replace(/【([^】]*)】/g, '<u>$1</u>').replace('（　）', '<span class="gap" role="img" aria-label="空格"></span>');
   const isJa = o => o.some(t => /[ぁ-ヺ]/.test(t)) || !o.some(t => /[；，……]|[词动问场数谓语频约这们说时间个么]/.test(bare(t)));
@@ -103,8 +106,9 @@ export function makeExam(ctx) {
     const lv = x.qs[x.at].lv, ok = x.qs.filter((q, i) => q.lv === lv && x.ans[i] === q.r).length;
     if (ok < 7 || lv === 4) { x.to = ok >= 7 ? 4 : lv; return finish(); }
     busy = true; wait(`${lv < 0 ? '五十音' : LEVELS[lv]} 没问题，继续下一级…`);
-    try { x.qs.push(...await placeBlock(lv + 1)); x.at++; store(); draw(); } catch (e) { failed(e, () => { draw(); next(); }); }
-    busy = false;
+    const me = run;
+    try { const more = await placeBlock(lv + 1); if (me !== run) return; x.qs.push(...more); x.at++; store(); draw(); } catch (e) { if (me === run) failed(e, () => { draw(); next(); }); }
+    finally { if (me === run) busy = false; }
   }
 
   /* ---------- result ---------- */
@@ -186,7 +190,7 @@ export function makeExam(ctx) {
     else if ((e.key === 'p' || e.key === 'P') && x.qs[x.at].a) play();
   }
   return {
-    view, key, ready, active: () => on, close: () => { if (on) { A.stop(); if (x && !x.over) { clock(); store(); } x = null; on = false; document.body.classList.remove('study'); } },
+    view, key, ready, active: () => on, close: () => { if (on) { run++; busy = false; A.stop(); if (x && !x.over) { clock(); store(); } x = null; on = false; document.body.classList.remove('study'); } },
     act: {
       xplace: () => start('place'), xlevelgo: b => start('level', +b.dataset.v), xresume: resume, xdrop: () => { x = null; store(); view(); },
       xleave: leave, xpick: b => pick(+b.dataset.i), xnext: () => next(), xskip: () => next(true), xback: () => { if (x.at) { clock(); x.at--; store(); draw(); } },

@@ -295,29 +295,43 @@ function begin(mode, list) {
   document.body.classList.add('study'); scrollTo(0, 0); next();
 }
 function quit() { clearInterval(waitT); s = null; document.body.classList.remove('study'); route(); }
-let waitT = 0, stepping = false;
+let waitT = 0;
 async function next() {
-  if (!s || stepping) return;
-  clearInterval(waitT); stepping = true;
+  const me = s;
+  if (!me || me.stepping) return;
+  clearInterval(waitT); me.stepping = true;
   try { await step(); } catch (e) {
+    me.stepping = false;
+    if (s !== me) return; // the lesson was left while this was loading
     console.error(e);
     main.innerHTML = `<div class="lesson"><div class="end"><h1>内容没有加载出来</h1><p class="muted">进度已经保存。请检查网络后重试。</p><div class="row"><button class="btn main" data-act="retry">重试</button><button class="btn" data-act="quit">返回</button></div></div></div>`;
   }
-  stepping = false; scrollTo(0, 0);
+  me.stepping = false; if (s === me) scrollTo(0, 0);
+}
+// wait for content, but stop there if the lesson has been closed or replaced meanwhile
+async function during(loading) {
+  const me = s, v = await loading;
+  if (s !== me) throw new Error('lesson closed');
+  return v;
+}
+// take the next item; put it back if its content does not load, so a retry shows it again
+async function take(list, show) {
+  const id = list.shift();
+  try { return await show(id); } catch (e) { list.unshift(id); throw e; }
 }
 async function step() {
-  if (s.mode === 'free') return s.list.length ? ask(s.list.shift(), 'free') : finish();
+  if (s.mode === 'free') return s.list.length ? take(s.list, id => ask(id, 'free')) : finish();
   const g = s.group;
   if (g) {
-    if (g.intro.length) return intro(g.intro.shift());
-    if (g.check.length) return ask(g.check.shift(), 'check');
+    if (g.intro.length) return take(g.intro, intro);
+    if (g.check.length) return take(g.check, id => ask(id, 'check'));
     s.group = null;
   }
   const p = plan();
   if (p.due.length) return ask(p.due[0], 'review');
   if (s.mode !== 'review' && s.mode !== 'early') {
     let ids = newKana(Math.min(5, p.kn));
-    if (!ids.length) ids = await newWords(Math.min(5, p.wn + s.extra));
+    if (!ids.length) ids = await during(newWords(Math.min(5, p.wn + s.extra)));
     if (!ids.length) { ids = newGrammar(Math.min(2, p.gnew || s.extraG)); if (!p.gnew) s.extraG -= ids.length; }
     if (ids.length) { s.group = { intro: [...ids], check: shuffle([...ids]) }; if (p.wn <= 0 && typeof ids[0] === 'number') s.extra -= ids.length; return step(); }
   }
@@ -339,9 +353,9 @@ function frame(html, act) {
 }
 async function intro(id) {
   s.q = { id, kind: 'intro' }; s.t = now();
-  if (typeof id === 'number') { const w = await ensure(id); A.preload(id); frame(`<p class="hint">新单词。假名上的红线是高音，竖线处降下来</p>${wordCard(w, null)}${wordMore(w)}`, '<button class="btn main" data-act="next">记住了，下一个</button>'); }
-  else if (isG(id)) { await ensureG(id); frame(`<p class="hint">新语法</p>${cardOf(id, null)}`, '<button class="btn main" data-act="next">看懂了，做一题</button>'); }
-  else { await loadStrokes(); frame(`<p class="hint">新假名</p>${kanaCard(id, null, true)}`, '<button class="btn main" data-act="next">记住了，下一个</button>'); animate(main); }
+  if (typeof id === 'number') { const w = await during(ensure(id)); A.preload(id); frame(`<p class="hint">新单词。假名上的红线是高音，竖线处降下来</p>${wordCard(w, null)}${wordMore(w)}`, '<button class="btn main" data-act="next">记住了，下一个</button>'); }
+  else if (isG(id)) { await during(ensureG(id)); frame(`<p class="hint">新语法</p>${cardOf(id, null)}`, '<button class="btn main" data-act="next">看懂了，做一题</button>'); }
+  else { await during(loadStrokes()); frame(`<p class="hint">新假名</p>${kanaCard(id, null, true)}`, '<button class="btn main" data-act="next">记住了，下一个</button>'); animate(main); }
   if (pref('auto')) say(id);
 }
 
@@ -381,7 +395,7 @@ function pickType(id, c, where) {
 }
 async function ask(id, where) {
   if (isG(id)) return askGram(id, where);
-  const num = typeof id === 'number'; if (num) { await ensure(id); A.preload(id); } else await loadStrokes();
+  const num = typeof id === 'number'; if (num) { await during(ensure(id)); A.preload(id); } else await during(loadStrokes());
   const c = card(id), type = pickType(id, c, where), q = s.q = { id, where, type, kind: 'ask' }; s.t = now();
   const w = num ? word[id] : null;
   const face = inner => `<div class="sign"><div class="face">${num ? `<span class="lvl">${w.lv}</span>` : ''}${inner}</div>${band(c)}</div>`;
@@ -432,7 +446,7 @@ function otherGram(g, n, key) {
   return out;
 }
 async function askGram(id, where) {
-  const g = await ensureG(id), c = card(id), m = pref('mode'), at = c ? c[0] + c[4] : s.done, orders = g.ex.map((e, i) => e[2] ? i : -1).filter(i => i >= 0);
+  const g = await during(ensureG(id)), c = card(id), m = pref('mode'), at = c ? c[0] + c[4] : s.done, orders = g.ex.map((e, i) => e[2] ? i : -1).filter(i => i >= 0);
   let type = where === 'check' ? 'cloze' : m === 'flip' ? 'flip' : m === 'type' ? 'order' : GTYPES[at % 9];
   if (type === 'order' && (!orders.length || m === 'choice')) type = 'cloze';
   if ((type === 'mean' || type === 'rev') && (metaP(g.p) || /[ぁ-ヺ]/.test(g.m))) type = 'cloze'; // the meaning would name the pattern
@@ -522,15 +536,16 @@ function rateIt(g) {
   s.hist.push({ id: q.id, old, d }); next();
 }
 function undo() {
-  const h = s?.hist.pop(); if (!h) return;
+  const h = s?.hist.pop(), me = s; if (!h) return;
+  const again = () => { if (s === me) next(); };
   setCard(h.id, h.old ? [...h.old.slice(0, 5), now()] : blank());
   addLog(h.d.map(v => -v)); s.done--;
   if (h.fresh) s.fresh--; else { s.rev--; if (h.d[3]) s.ok--; }
-  if (!h.fresh) return ask(h.id, 'review').catch(next);
+  if (!h.fresh) return ask(h.id, 'review').catch(again);
   s.group ||= { intro: [], check: [] };
   if (s.q?.kind === 'intro') s.group.intro.unshift(s.q.id); // keep the item now on screen
   else if (s.q?.where === 'check' && s.q.res == null) s.group.check.unshift(s.q.id);
-  ask(h.id, 'check').catch(next);
+  ask(h.id, 'check').catch(again);
 }
 function waiting(a) {
   s.q = { kind: 'wait' };
@@ -599,7 +614,8 @@ async function listWords() {
 }
 let openId = null;
 async function openWord(id) {
-  openId = id; const g = isG(id); if (g) await ensureG(id); else { await ensure(id); A.preload(id); } const c = card(id), d = $('#dlg');
+  openId = id; const g = isG(id), at = location.hash; if (g) await ensureG(id); else { await ensure(id); A.preload(id); }
+  if (openId !== id || at !== location.hash) return; const c = card(id), d = $('#dlg');
   const info = c ? c[0] === S.DONE ? '已掌握，不再安排复习。' : `下次复习：${c[1] <= now() / 1000 ? '现在' : c[0] === 0 ? '10 分钟内' : (() => { const x = new Date(c[1] * 1000); return `${x.getMonth() + 1} 月 ${x.getDate()} 日`; })()}。现在还记得的可能性约 ${Math.round(S.recall(c, now()) * 100)}%（估算），忘记过 ${c[4]} 次。` : '还没有学。';
   d.innerHTML = `${g ? gramCard(gram[gn(id)], c) : wordCard(word[id], c)}<p style="margin:14px 0 6px">${info}</p>${g ? gramMore(gram[gn(id)]) : wordMore(word[id])}<div class="row" style="margin-top:14px">${g ? '<button class="btn small" data-act="drill">做练习</button>' : ''}
     ${c ? '<button class="btn small" data-act="again">重新学</button>' : ''}${c?.[0] === S.DONE ? '' : '<button class="btn small" data-act="known">我已掌握</button>'}<button class="btn small main" data-act="shut" style="margin-left:auto">关闭</button></div>`;
