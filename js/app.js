@@ -47,7 +47,7 @@ const shortP = t => t.replace(/（[^）]*[一-鿿][^）]*）/g, ''); // pattern 
 const metaP = t => /[词动问场数谓语频约]/.test(bare(shortP(t))) || !/[ぁ-ヺ]/.test(shortP(t));
 
 /* ---------- saved state ---------- */
-const PREF = { npd: 20, kpd: 15, gpd: 'auto', level: 0, mode: 'auto', furi: true, auto: true, voice: 'pack', rate: 1, kanaSkip: false, force: '', resetAt: 0 };
+const PREF = { npd: 20, kpd: 15, gpd: 'auto', level: 0, mode: 'auto', furi: true, auto: true, voice: 'pack', speed: .8, kanaSkip: false, force: '', resetAt: 0 };
 const pref = k => D.get('prefs', k)?.[0] ?? PREF[k];
 const setPref = (k, v) => D.put('prefs', k, [v, now()]);
 const alive = r => !!r && r[r.length - 1] >= pref('resetAt');
@@ -292,9 +292,12 @@ const MODES = { auto: '智能混合', flip: '翻卡片', choice: '选择题', ty
 function begin(mode, list) {
   A.unlock();
   s = { mode, list, group: null, q: null, done: 0, rev: 0, ok: 0, fresh: 0, extra: 0, extraG: 0, hist: [], early: new Set(mode === 'early' ? plan().soon.map(x => x[0]) : []), t: now() };
-  document.body.classList.add('study'); scrollTo(0, 0); next();
+  document.body.classList.add('study'); enter(); scrollTo(0, 0); next();
 }
-function quit() { clearInterval(waitT); s = null; document.body.classList.remove('study'); route(); }
+let cameFrom = 'today';
+const enter = () => { if (location.hash !== '#lesson') { cameFrom = here(); location.hash = 'lesson'; } };
+const exit = () => { if (location.hash === '#lesson') location.replace('#' + cameFrom); else route(); };
+function quit() { clearInterval(waitT); s = null; document.body.classList.remove('study'); exit(); }
 let waitT = 0;
 async function next() {
   const me = s;
@@ -399,7 +402,7 @@ async function ask(id, where) {
   const c = card(id), type = pickType(id, c, where), q = s.q = { id, where, type, kind: 'ask' }; s.t = now();
   const w = num ? word[id] : null;
   const face = inner => `<div class="sign"><div class="face">${num ? `<span class="lvl">${w.lv}</span>` : ''}${inner}</div>${band(c)}</div>`;
-  const big = w && `<div class="word${size(w.w)}" lang="ja" style="padding-block:22px">${esc(w.w)}</div>`;
+  const big = w && `<div class="word${size(w.w)}" lang="ja" data-ask>${esc(w.w)}</div>`;
   let hint, body, ja = false;
   if (type === 'flip') {
     frame(`<p class="hint">想一想读音和意思</p>${face(big)}`, '<button class="btn main" data-act="reveal">看答案</button>');
@@ -407,9 +410,9 @@ async function ask(id, where) {
   }
   if (type === 'type' || type === 'kType') {
     hint = num ? (hasKanji(w.w) ? '写出读音' : '用假名写出这个词') : '写出罗马音';
-    body = num ? (hasKanji(w.w) ? face(big + `<div class="pos">${esc(w.m)}</div>`) : face(`<div class="ask">${esc(w.m)}</div><div class="pos">${esc(posText(w.p))}</div>`)) : face(`<div class="word" lang="ja" style="padding-block:22px">${id}</div>`);
-    frame(`<p class="hint">${hint}</p>${body}<form class="type" id="tform"><input id="answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${hint}" placeholder="${num ? '假名或罗马音' : '例如 ka'}"></form><p class="live" lang="ja" id="live" aria-hidden="true"></p>`,
-      '<div class="rates" style="grid-template-columns:1fr 2fr"><button data-act="giveup">想不起来</button><button class="o" data-act="submit">确定</button></div>');
+    body = num ? (hasKanji(w.w) ? face(big + `<div class="pos">${esc(w.m)}</div>`) : face(`<div class="ask">${esc(w.m)}</div><div class="pos">${esc(posText(w.p))}</div>`)) : face(`<div class="word" lang="ja" data-ask>${id}</div>`);
+    frame(`<p class="hint">${hint}</p>${body}<form class="type" id="tform"><input id="answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="${hint}" placeholder="${num ? '假名或罗马音' : '例如 ka'}"><button class="go" type="submit">确定</button></form><p class="live" lang="ja" id="live" aria-hidden="true"></p>`,
+      '<button class="btn" data-act="giveup">想不起来</button>');
     $('#answer').focus({ preventScroll: true });
     return;
   }
@@ -425,7 +428,7 @@ async function ask(id, where) {
   } else {
     const same = (K.isKatakana(id) ? K.KANA_ORDER.filter(K.isKatakana) : K.KANA_ORDER.filter(k => !K.isKatakana(k))).filter(k => k.length === id.length);
     const seen = new Set([K.romajiOf(id)]), pick = shuffle([...same]).filter(k => { const r = K.romajiOf(k); if (seen.has(r)) return false; seen.add(r); return true; }).slice(0, 3);
-    if (type === 'kRead') { hint = '怎么读？'; body = face(`<div class="word" lang="ja" style="padding-block:22px">${id}</div>`); q.opts = shuffle([[K.romajiOf(id), 1], ...pick.map(k => [K.romajiOf(k), 0])]); }
+    if (type === 'kRead') { hint = '怎么读？'; body = face(`<div class="word" lang="ja" data-ask>${id}</div>`); q.opts = shuffle([[K.romajiOf(id), 1], ...pick.map(k => [K.romajiOf(k), 0])]); }
     else { hint = '听到的是哪个假名？'; body = face(playBtn(true)); ja = true; q.opts = shuffle([[id, 1], ...pick.map(k => [k, 0])]); }
   }
   frame(`<p class="hint">${where === 'check' ? '马上确认一下：' : ''}${hint}</p>${body}<div class="opts">${q.opts.map((o, i) => `<button class="opt" data-act="opt" data-i="${i}"${ja ? ' lang="ja"' : ''}>${esc(o[0])}</button>`).join('')}</div>`, '<p class="fine keys">按 1 到 4 选择</p>');
@@ -452,7 +455,7 @@ async function askGram(id, where) {
   if ((type === 'mean' || type === 'rev') && (metaP(g.p) || /[ぁ-ヺ]/.test(g.m))) type = 'cloze'; // the meaning would name the pattern
   const q = s.q = { id, where, type, kind: 'ask' }; s.t = now();
   const face = inner => `<div class="sign"><div class="face"><span class="lvl">${g.lv}</span>${inner}</div>${band(c)}</div>`;
-  const pat = `<div class="word pat${psize(shortP(g.p))}" lang="ja" style="padding-block:18px">${rubyG(shortP(g.p))}</div>`;
+  const pat = `<div class="word pat${psize(shortP(g.p))}" lang="ja" data-ask>${rubyG(shortP(g.p))}</div>`;
   const opts = (hint, body, ja) => frame(`<p class="hint">${where === 'check' ? '马上确认一下：' : ''}${hint}</p>${face(body)}<div class="opts">${q.opts.map((o, i) => `<button class="opt${ja ? '' : ' zh'}" data-act="opt" data-i="${i}"${ja ? ' lang="ja"' : ''}>${ja ? rubyG(o[0]) : rich(o[0])}</button>`).join('')}</div>`, '<p class="fine keys">按 1 到 4 选择</p>');
   if (type === 'flip') return frame(`<p class="hint">想一想意思和接续</p>${face(pat)}`, '<button class="btn main" data-act="reveal">看答案</button>');
   if (type === 'cloze') {
@@ -467,7 +470,7 @@ async function askGram(id, where) {
   const e = g.ex[q.exi]; q.parts = e[2]; q.line = [];
   do q.pool = shuffle(e[2].map((_, i) => i)); while (q.pool.every((v, i) => v === i));
   frame(`<p class="hint">按顺序点，组成句子</p>${face(`<div class="ask" style="font-size:21px">${rich(e[1])}</div><p class="pos">用上「<span lang="ja">${rubyG(shortP(g.p))}</span>」</p>`)}<div class="line" id="line" aria-live="polite"></div><div class="tiles2" id="pool"></div>`,
-    '<div class="rates" style="grid-template-columns:1fr 2fr"><button data-act="giveup">想不起来</button><button class="o" data-act="submit" id="ok" disabled>确定</button></div>');
+    '<div class="rates" style="grid-template-columns:minmax(6.4em,1fr) 2fr"><button data-act="giveup">想不起来</button><button class="o" data-act="submit" id="ok" disabled>确定</button></div>');
   drawOrder();
 }
 function drawOrder() {
@@ -507,13 +510,14 @@ function resolve(ok, extra = '', typo = false) {
   const wrongInfo = !ok && q.opts ? q.opts.filter(o => o[2]).map(o => `${esc(o[2])} ${esc(o[0])}`).join('；') : '';
   const top = $('.stage'), st = c ? c[0] : 0, n = g => S.nextStage(st, g);
   const filled = q.full ? `<div class="filled"><p class="sent" lang="ja">${rubyG(q.full[0]).replace('\u0001', '<mark>').replace('\u0002', '</mark>')}</p><p class="muted">${rich(q.full[1])}</p>${q.why ? `<p style="margin-top:8px">${rich(q.why)}</p>` : ''}</div>` : q.parts ? `<div class="filled"><p class="sent" lang="ja">${rubyG(q.parts.join(''))}</p><p class="muted">${rich(gram[gn(q.id)].ex[q.exi][1])}</p></div>` : '';
-  top.innerHTML = `${extra}${filled}<div style="margin-top:14px">${cardOf(q.id, c)}</div>${wrongInfo ? `<p class="note fine">其他选项：${wrongInfo}</p>` : ''}`;
+  const claim = typo && q.where === 'review' ? `<p class="hint"><button class="link" data-act="rate" data-g="ok">${typo}</button></p>` : '';
+  top.innerHTML = `${extra}${claim}${filled}<div style="margin-top:14px">${cardOf(q.id, c)}</div>${wrongInfo ? `<p class="note fine">其他选项：${wrongInfo}</p>` : ''}`;
   const btn = (g, name, cls = '') => `<button class="${cls}" data-act="rate" data-g="${g}">${name}<span>${n(g) === S.DONE ? '已掌握' : S.LABEL[n(g)] + '后'}</span></button>`;
   let act;
   if (q.where !== 'review') act = `<p class="verdict ${ok ? 'good' : 'bad'}">${ok ? '答对了' : '再记一下'}</p><button class="btn main" data-act="next">继续</button>`;
   else if (q.type === 'flip') act = `<div class="rates">${btn('forget', '忘记', 'f')}${btn('vague', '模糊')}${btn('ok', '记得', 'o')}${btn('easy', '简单')}</div>`;
   else if (ok) act = `<p class="verdict good">答对了，感觉怎么样？</p><div class="rates three">${btn('vague', '模糊')}${btn('ok', '记得', 'o')}${btn('easy', '简单')}</div>`;
-  else act = `<p class="verdict bad">没记住，10 分钟后再来</p><button class="btn main" data-act="rate" data-g="forget">继续</button>${typo ? '<button class="link" style="width:100%" data-act="rate" data-g="ok">' + typo + '</button>' : ''}`;
+  else act = `<p class="verdict bad">没记住，10 分钟后再来</p><button class="btn main" data-act="rate" data-g="forget">继续</button>`;
   $('.act').innerHTML = act;
   if (pref('auto') && !q.silent) say(q.id);
   if (!num && !isG(q.id)) animate(top);
@@ -585,8 +589,8 @@ const stText = c => !c ? '未学' : c[0] === S.DONE ? '已掌握' : S.LABEL[c[0]
 function viewWords() {
   const v = cur(), g = onG(); v.lv ??= pref('level');
   main.innerHTML = `<div class="wrap"><section><h1>${g ? '语法' : '词库'}</h1><div class="tools"><div class="seg" role="group" aria-label="级别">${[...LEVELS, '全部'].map((l, i) => `<button data-act="wlv" data-v="${i}" aria-pressed="${v.lv === i}">${l}</button>`).join('')}</div>
-    <input id="search" type="search" placeholder="${g ? '搜索句型、罗马音或中文意思' : '搜索汉字、假名、罗马音或中文'}" aria-label="搜索" value="${esc(v.q)}">
-    <div class="seg" role="group" aria-label="筛选" style="justify-self:start">${Object.entries(FILTER).map(([k, t]) => `<button data-act="wf" data-v="${k}" aria-pressed="${v.f === k}">${t}</button>`).join('')}</div></div>
+    <div class="seg" role="group" aria-label="筛选" style="justify-self:start">${Object.entries(FILTER).map(([k, t]) => `<button data-act="wf" data-v="${k}" aria-pressed="${v.f === k}">${t}</button>`).join('')}</div>
+    <input id="search" type="search" placeholder="${g ? '搜索句型、罗马音或中文意思' : '搜索汉字、假名、罗马音或中文'}" aria-label="搜索" value="${esc(v.q)}"></div>
     <div id="wlist"><p class="loading">正在加载…</p></div></section></div>`;
   listWords();
 }
@@ -617,7 +621,7 @@ async function openWord(id) {
   openId = id; const g = isG(id), at = location.hash; if (g) await ensureG(id); else { await ensure(id); A.preload(id); }
   if (openId !== id || at !== location.hash) return; const c = card(id), d = $('#dlg');
   const info = c ? c[0] === S.DONE ? '已掌握，不再安排复习。' : `下次复习：${c[1] <= now() / 1000 ? '现在' : c[0] === 0 ? '10 分钟内' : (() => { const x = new Date(c[1] * 1000); return `${x.getMonth() + 1} 月 ${x.getDate()} 日`; })()}。现在还记得的可能性约 ${Math.round(S.recall(c, now()) * 100)}%（估算），忘记过 ${c[4]} 次。` : '还没有学。';
-  d.innerHTML = `${g ? gramCard(gram[gn(id)], c) : wordCard(word[id], c)}<p style="margin:14px 0 6px">${info}</p>${g ? gramMore(gram[gn(id)]) : wordMore(word[id])}<div class="row" style="margin-top:14px">${g ? '<button class="btn small" data-act="drill">做练习</button>' : ''}
+  d.innerHTML = `${g ? gramCard(gram[gn(id)], c) : wordCard(word[id], c)}<p style="margin:14px 0 6px">${info}</p>${g ? gramMore(gram[gn(id)]) : wordMore(word[id])}<div class="row dact">${g ? '<button class="btn small" data-act="drill">做练习</button>' : ''}
     ${c ? '<button class="btn small" data-act="again">重新学</button>' : ''}${c?.[0] === S.DONE ? '' : '<button class="btn small" data-act="known">我已掌握</button>'}<button class="btn small main" data-act="shut" style="margin-left:auto">关闭</button></div>`;
   if (!d.open) d.showModal(); d.scrollTop = 0;
 }
@@ -650,7 +654,7 @@ function viewPrefs() {
   ${sel('furi', '例句假名标注', '', [[true, '显示'], [false, '隐藏']])}
   ${sel('auto', '自动播放发音', '', [[true, '开'], [false, '关']])}
   ${sel('voice', '单词发音', A.hasVoice() ? '内置发音按词典标注的音调合成。单词例句用设备的日语语音，语法例句有内置录音。' : '这台设备没有日语语音，所以单词例句不能朗读；单词和语法例句不受影响。', [['pack', '内置发音'], ['device', '设备语音']])}
-  ${sel('rate', '设备语音速度', '', [[.7, '慢'], [.85, '稍慢'], [1, '正常']])}</section>
+  ${sel('speed', '发音速度', '单词、例句、五十音和听力都按这个速度播放，音调不变。<button class="link" data-act="tryVoice">试听</button>', [[.65, '很慢'], [.8, '慢一点'], [1, '原速']])}</section>
   <section style="padding-top:0" class="stackv"><h2>备份</h2><p class="muted">${{ local: '进度目前只保存在这个浏览器里，建议偶尔备份。', connecting: '正在连接云端。', error: '暂时连不上云端，进度先保存在这个浏览器里，连上后自动同步。' }[D.sync.state] || '进度会同步到你的 Claude 账号，换设备打开这个页面就能接着学。'}</p>
   <div class="row"><button class="btn small" data-act="save" id="dl" hidden>下载备份文件</button><button class="btn small" data-act="copy">复制备份</button></div>
   <label for="restore" style="display:block">恢复：粘贴备份内容，或选择备份文件</label><textarea id="restore" spellcheck="false"></textarea>
@@ -672,7 +676,7 @@ function confirmBox(title, text, yes, act) {
   d.innerHTML = `<div class="stackv"><h2>${title}</h2><p>${text}</p><div class="row"><button class="btn small danger" data-act="${act}">${yes}</button><button class="btn small" data-act="shut">取消</button></div></div>`;
   d.showModal();
 }
-function applyPrefs() { A.opts.rate = pref('rate'); A.opts.device = pref('voice') === 'device'; document.body.classList.toggle('nofuri', !pref('furi')); }
+function applyPrefs() { A.opts.speed = pref('speed'); A.opts.device = pref('voice') === 'device'; document.body.classList.toggle('nofuri', !pref('furi')); }
 
 /* ---------- actions ---------- */
 const act = {
@@ -681,7 +685,7 @@ const act = {
   gex: b => sayEx(+b.dataset.g, +b.dataset.i).catch(() => toast('发音没有加载出来，请检查网络。')), drill: () => { const id = openId; $('#dlg').close(); begin('free', [id, id, id]); }, retry: () => next(), quit, next: () => next(), now: () => { s.early = new Set(plan().soon.map(x => x[0])); next(); },
   skipKana: () => { setPref('kanaSkip', true); route(); }, force: () => { setPref('force', S.dayKey(now())); route(); },
   opt: b => choose(+b.dataset.i), submit: () => submit(false), giveup: () => submit(true), reveal: () => resolve(true), rate: b => rateIt(b.dataset.g), undo,
-  say: () => say($('#dlg').open ? openId : s?.q ? s.q.id : kv.sel), sent: b => A.sayText(b.dataset.t), redraw: () => animate(main),
+  say: () => say($('#dlg').open ? openId : s?.q ? s.q.id : kv.sel), sent: b => A.sayText(b.dataset.t), redraw: () => animate(main), tryVoice: () => A.saySentence(12, 0, '').catch(() => toast('发音没有加载出来，请检查网络。')),
   mark: b => { const id = isG(b.dataset.id) ? b.dataset.id : +b.dataset.id, on = !marked(id); D.put('marks', id, [on ? 1 : 0, now()]); b.setAttribute('aria-pressed', on); toast(on ? '已收藏' : '已取消收藏'); },
   kana: b => { kv.sel = b.dataset.k; main.querySelectorAll('.kcell').forEach(x => x.setAttribute('aria-current', x === b)); showKana(true); say(kv.sel); },
   kset: b => { kv.kata = b.dataset.v === '1'; kv.sel = kv.kata ? K.toKata(kv.sel) : K.toHira(kv.sel); viewKana(); },
@@ -700,8 +704,13 @@ const act = {
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) { A.unlock(); act[b.dataset.act]?.(b); } else if (e.target === $('#dlg')) $('#dlg').close(); });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'tform') submit(false); });
 let typeT = 0;
+// with the on-screen keyboard up, bars step aside and the search field moves to the top
+const field = e => e.target.matches?.('#answer,#search') && matchMedia('(pointer:coarse)').matches;
+document.addEventListener('focusin', e => { if (field(e)) { document.body.classList.add('typing'); setTimeout(() => e.target.id === 'search' ? e.target.scrollIntoView({ block: 'start' }) : showLive(), e.target.id === 'search' ? 60 : 350); } });
+const showLive = () => $('#live')?.scrollIntoView({ block: 'nearest' }); // keep the kana preview above the keyboard
+document.addEventListener('focusout', e => { if (field(e)) document.body.classList.remove('typing'); });
 document.addEventListener('input', e => {
-  if (e.target.id === 'answer') { const v = e.target.value; $('#live').textContent = typeof s?.q?.id === 'number' && /[a-z]/i.test(v) ? K.romajiToKana(v) : ''; }
+  if (e.target.id === 'answer') { const v = e.target.value; $('#live').textContent = typeof s?.q?.id === 'number' && /[a-z]/i.test(v) ? K.romajiToKana(v) : ''; if (document.body.classList.contains('typing')) showLive(); }
   if (e.target.id === 'search') { cur().q = e.target.value; cur().n = 60; clearTimeout(typeT); typeT = setTimeout(listWords, 180); }
 });
 document.addEventListener('change', e => { const k = e.target.dataset?.pref; if (k) { setPref(k, JSON.parse(e.target.value)); if (k === 'level') wv.lv = gv.lv = null; applyPrefs(); toast('已保存'); } });
@@ -721,12 +730,13 @@ const showTip = e => { const b = e.target.closest?.('[data-tip]'); if (!b) { tip
 document.addEventListener('pointerover', showTip); document.addEventListener('focusin', showTip);
 
 /* ---------- routing and start ---------- */
-const exam = makeExam({ $, main, esc, rubyG, rich, bare, word, gram, loadLevel, loadGram, card, setCard, pref, setPref, alive, readingSet, others, hasKanji, LEVELS, START, GSTART, shuffle, toast, route: () => route(), ICON });
+const exam = makeExam({ $, main, esc, rubyG, rich, bare, word, gram, loadLevel, loadGram, card, setCard, pref, setPref, alive, readingSet, others, hasKanji, LEVELS, START, GSTART, shuffle, toast, route: () => exit(), enter: () => enter(), ICON });
 Object.assign(act, exam.act, { goTests: () => { location.hash = 'tests'; } });
 const busy = () => !!s || exam.active();
 const VIEWS = { tests: exam.view, today: viewToday, kana: viewKana, words: viewWords, grammar: viewWords, progress: viewProgress, prefs: viewPrefs };
 const here = () => VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'today';
 function route() {
+  if (location.hash === '#lesson') history.replaceState(null, '', '#' + cameFrom);
   if (s) { s = null; clearInterval(waitT); document.body.classList.remove('study'); }
   exam.close();
   if ($('#dlg').open) $('#dlg').close();
@@ -735,7 +745,7 @@ function route() {
   VIEWS[here()]();
 }
 function refresh() { if (busy()) return; const v = here(); if (v === 'words' || v === 'grammar') listWords(); else if (v !== 'prefs') { const y = scrollY; VIEWS[v](); scrollTo(0, y); } }
-addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { if (location.hash === '#lesson' && busy()) return; route(); scrollTo(0, 0); });
 addEventListener('voice', () => { if (here() === 'prefs' && !busy() && !$('#restore')?.value) viewPrefs(); });
 D.onChange(why => {
   if (why === 'remote') { applyPrefs(); if (!busy() && !$('#dlg').open) { refresh(); if (here() === 'prefs' && !$('#restore')?.value && document.activeElement?.tagName !== 'SELECT') viewPrefs(); } }

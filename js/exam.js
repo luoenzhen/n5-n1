@@ -9,7 +9,7 @@ export const SECS = [['vocab', '文字和词汇'], ['grammar', '语法'], ['read
 export const PASS = { total: .7, part: .4 };
 
 export function makeExam(ctx) {
-  const { $, main, esc, rubyG, rich, bare, word, gram, loadLevel, loadGram, card, setCard, pref, setPref, alive, readingSet, others, hasKanji, LEVELS, START, GSTART, shuffle, toast, route, ICON } = ctx;
+  const { enter, $, main, esc, rubyG, rich, bare, word, gram, loadLevel, loadGram, card, setCard, pref, setPref, alive, readingSet, others, hasKanji, LEVELS, START, GSTART, shuffle, toast, route, ICON } = ctx;
   let x = null, on = false;
   const files = {};
   const loadTest = i => files[i] ||= fetch(`data/t${5 - i}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { delete files[i]; throw e; });
@@ -47,7 +47,7 @@ export function makeExam(ctx) {
   }
 
   /* ---------- running ---------- */
-  const show = () => { on = true; document.body.classList.add('study'); scrollTo(0, 0); };
+  const show = () => { on = true; document.body.classList.add('study'); enter(); scrollTo(0, 0); };
   function wait(text) { show(); main.innerHTML = `<div class="lesson"><div class="end"><p class="muted">${text}</p></div></div>`; }
   function failed(e, again) {
     console.error(e);

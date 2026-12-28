@@ -1,9 +1,11 @@
 // Word sound comes from bundled recordings, so it works without a Japanese voice on the device.
 // Sentences use the device's Japanese voice, when there is one.
+import { stretch } from './stretch.js';
 let ctx = null, lens = null, node = null;
 const packs = new Map();
 const starts = [];
-export const opts = { rate: 1, device: false };
+export const opts = { speed: 0.8, device: false };
+let last = { key: '', buf: null }; // replaying the same clip needs no second stretch
 let voice = null;
 const synth = window.speechSynthesis;
 function pick() {
@@ -30,19 +32,28 @@ let ticket = 0;
 async function play(name, from, size) {
   const t = ++ticket;
   unlock();
-  const buf = await ctx.decodeAudioData((await pack(name)).slice(from, from + size));
+  const key = [name, from, opts.speed].join();
+  let buf = last.key === key ? last.buf : null;
+  if (!buf) {
+    const raw = await ctx.decodeAudioData((await pack(name)).slice(from, from + size));
+    if (t !== ticket) return;
+    buf = await stretch(ctx, raw, opts.speed); last = { key, buf };
+  }
   if (t !== ticket) return;
   try { node?.stop(); } catch { /* already ended */ }
   synth?.cancel();
   node = ctx.createBufferSource();
-  node.buffer = buf; node.connect(ctx.destination); node.start();
+  const x = buf.getChannelData(0), gain = ctx.createGain(); let peak = 0;
+  for (let i = 0; i < x.length; i += 3) peak = Math.max(peak, Math.abs(x[i]));
+  gain.gain.value = Math.min(4, 0.8 / (peak || 1)); // the kana recordings are much quieter than the words
+  node.buffer = buf; node.connect(gain).connect(ctx.destination); node.start();
 }
 function speak(text) {
   if (!voice) return;
   ++ticket; try { node?.stop(); } catch { /* already ended */ }
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.voice = voice; u.lang = 'ja-JP'; u.rate = opts.rate;
+  u.voice = voice; u.lang = 'ja-JP'; u.rate = opts.speed;
   synth.speak(u);
 }
 export const sayText = speak;
