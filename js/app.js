@@ -6,6 +6,7 @@ import { FALSE_FRIENDS } from './notes.js';
 import { READINGS } from './readings.js';
 import { makeExam } from './exam.js';
 import { makeReader } from './reader.js';
+import { watch } from './update.js';
 
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -846,6 +847,7 @@ function boot(d) {
   if (d?.gv) gv = { ...gv, ...d.gv };
   applyPrefs(); $('#sync').textContent = '保存在本机'; route();
   if (d?.restore && $('#restore')) $('#restore').value = d.restore;
+  if (!window.claude) watch(busy);
   D.connect().catch(() => { D.sync.state = 'local'; $('#sync').textContent = '保存在本机'; });
   if (!cards().length || pref('level') === 0) loadLevel(0).catch(() => {});
 }

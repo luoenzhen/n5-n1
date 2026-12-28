@@ -292,3 +292,4 @@ body.study .toast{bottom:auto;top:calc(60px + env(safe-area-inset-top))} /* neve
 .theme{display:flex;align-items:center;gap:10px}.theme select{min-height:44px;flex:0 1 auto;max-width:100%;padding:4px 10px;border:1px solid var(--soft);border-radius:6px;background:var(--panel);font-size:16px}
 /* on a phone a long word fills the line: keep it below the level tag */
 @media(max-width:640px){.sign .lvl~.word.mid[data-ask],.sign .lvl~.word.long[data-ask]{margin-top:28px;padding-top:4px}}
+.update{display:block;width:100%;min-height:48px;border:0;background:var(--btn);color:var(--on-btn);font-weight:700;padding:10px 16px}body.study .update{display:none}

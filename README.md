@@ -41,7 +41,7 @@ node tools/e2e_exam.mjs level /tmp
 node tools/mobile_audit.mjs 1
 ```
 
-`tools/` 里的 Python 脚本用来从原始数据重新生成 `data/` 和 `audio/`，用法写在每个文件开头。`tools/ids.json` 决定单词编号，已有的学习进度依赖它，不要改动已有编号。
+`tools/` 里的 Python 脚本用来从原始数据重新生成 `data/` 和 `audio/`，用法写在每个文件开头。发布前先运行 `python3 tools/release.py`，它会更新版本号，已经打开的页面才会自动换成新版。`tools/ids.json` 决定单词编号，已有的学习进度依赖它，不要改动已有编号。
 
 ## 内容来源和许可
 

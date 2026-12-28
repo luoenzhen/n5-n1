@@ -23,4 +23,4 @@ let few=0,nk=0,typed=0;for(const r of all){if(/[一-鿿々]/.test(r[1])){nk++;co
 console.log('kanji words',nk,'with <3 generated distractors',few);
 const wset=new Set(all.map(r=>r[1]));console.log('false friends missing',Object.keys(FALSE_FRIENDS).filter(w=>!wset.has(w)));
 console.log(['仕事','手紙','学校','旅行','食べる'].map(w=>{const r=all.find(r=>r[1]===w);return w+':'+K.wrongReadings(w,r[2]).join(',')}).join(' | '));
-console.log('ALL OK');
+(await import('node:child_process')).execFileSync('python3',[new URL('release.py',import.meta.url).pathname,'check'],{stdio:['ignore','ignore','inherit']});console.log('ALL OK');
