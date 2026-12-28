@@ -31,6 +31,7 @@ def packs():
     cast={'L':F2,'K':M,'S':F,'O':M2,'T':F3,'E':M3}
     for e in O(open(D+'data/talks.json')): out['rd-'+e['id']]=[('kana',spoken(l[1]),None,cast[l[0]]) if spoken(l[1]) else ('sent',l[1],None,cast[l[0]]) for l in e['lines']]+[('sent',e['key']['ja'],None,F2)]
     for i,g in enumerate(O(open(D+'data/phrases.json'))): out[f'rd-p{i}']=[('sent',f[0],None,(F,M)[k%2]) for k,f in enumerate(g['items'])]
+    for i,x in enumerate(O(open(D+'data/hard.json'))): out['rd-'+x['id']]=[('sent',e[0],None,(F,M)[k%2]) for k,e in enumerate(x['ex'])]
     for l in '54321': out['t'+l]=[('script',q[3],None,None) for q in O(open(f'{D}data/t{l}.json'))['fixed']['listening']]
     return out
 if sys.argv[1]=='index':

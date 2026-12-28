@@ -293,3 +293,7 @@ body.study .toast{bottom:auto;top:calc(60px + env(safe-area-inset-top))} /* neve
 /* on a phone a long word fills the line: keep it below the level tag */
 @media(max-width:640px){.sign .lvl~.word.mid[data-ask],.sign .lvl~.word.long[data-ask]{margin-top:28px;padding-top:4px}}
 .update{display:block;width:100%;min-height:48px;border:0;background:var(--btn);color:var(--on-btn);font-weight:700;padding:10px 16px}body.study .update{display:none}
+.headline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tablewrap{overflow-x:auto;margin-top:16px}.cmp{border-collapse:collapse;width:100%}.cmp th,.cmp td{text-align:left;vertical-align:top;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);font-weight:400;line-height:1.7}.cmp thead th{color:var(--soft);font-size:14px;padding-block:6px}.cmp tbody th{font-weight:700}
+.keyline{margin-top:16px;padding:12px 16px;background:var(--wash);border-radius:8px;line-height:1.8}
+.errs{list-style:none;padding:0;margin:8px 0 0}.errs li{padding:14px 0;border-bottom:1px solid var(--line)}.errs p{margin-top:4px}.bad2,.ok2{display:flex;gap:10px;font-size:18px;line-height:1.9}.bad2 b{color:var(--hot-ink)}.ok2 b{color:var(--ink)}.bad2 span{text-decoration:line-through;text-decoration-color:var(--hot);text-decoration-thickness:1px}

@@ -17,7 +17,7 @@ for (const scheme of ['light', 'dark']) {
       return bad;
     })) add(`${k}: ${w}`, `${where}/${scheme}`);
   };
-  for (const h of ['today', 'kana', 'words', 'grammar', 'tests', 'progress', 'prefs', 'read-e2', 'read-l1', 'read-p1', 'read-q2', 'read-lyric']) { await p.goto(U + '#' + h); await p.waitForTimeout(350); await look(h); }
+  for (const h of ['today', 'kana', 'words', 'grammar', 'tests', 'progress', 'prefs', 'read-e2', 'read-l1', 'read-p1', 'read-q2', 'read-lyric', 'hard', 'hard-5', 'hard-36']) { await p.goto(U + '#' + h); await p.waitForTimeout(350); await look(h); }
   await p.goto(U + '#read'); for (const v of ['talk', 'phrase', 'school', 'lit', 'song']) { await p.click(`[data-v=${v}]`); await look('read-' + v); }
   await p.goto(U + '#words'); await p.click('.it'); await p.waitForSelector('dialog[open]'); await look('word'); await p.click('#dlg .pitch'); await look('tone'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
   await p.goto(U + '#today'); await p.click('[data-act=start]'); await p.waitForSelector('.act'); await look('lesson'); const o = await p.$('.opt'); if (o) { await o.click(); await look('answer'); }

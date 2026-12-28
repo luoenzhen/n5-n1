@@ -12,7 +12,7 @@ const emit = why => listeners.forEach(f => f(why));
 
 const mod = r => r[r.length - 1];
 // a record is a flat array ending in its time; a card has six numbers. Anything else is damage and is left out
-const sound = (id, r) => Array.isArray(r) && r.length > 0 && r.every(x => x !== null && typeof x !== 'object') && Number.isFinite(r[r.length - 1]) && (!/^(kana|phr|[sg]\d+)$/.test(id) || (r.length === 6 && r.every(Number.isFinite)));
+const sound = (id, r) => Array.isArray(r) && r.length > 0 && r.every(x => x !== null && typeof x !== 'object') && Number.isFinite(r[r.length - 1]) && (!/^(kana|phr|dif|[sg]\d+)$/.test(id) || (r.length === 6 && r.every(Number.isFinite)));
 let wrote = null; // what this tab last read from or wrote to storage
 // take in what another tab has saved since, so that a tab left open never writes old progress over new
 function absorb(raw) {

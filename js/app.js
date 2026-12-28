@@ -6,6 +6,7 @@ import { FALSE_FRIENDS } from './notes.js';
 import { READINGS } from './readings.js';
 import { makeExam } from './exam.js';
 import { makeReader } from './reader.js';
+import { makeHard, isD } from './hard.js';
 import { watch } from './update.js';
 
 const $ = s => document.querySelector(s), main = $('#main');
@@ -55,13 +56,13 @@ const PREF = { npd: 20, kpd: 15, gpd: 'auto', level: 0, mode: 'auto', furi: true
 const pref = k => D.get('prefs', k)?.[0] ?? PREF[k];
 const setPref = (k, v) => D.put('prefs', k, [v, now()]);
 const alive = r => !!r && r[r.length - 1] >= pref('resetAt');
-const docOf = id => typeof id === 'number' ? 's' + Math.floor(id / 100) : isG(id) ? 'g' + Math.floor(gn(id) / 100) : isP(id) ? 'phr' : 'kana';
+const docOf = id => typeof id === 'number' ? 's' + Math.floor(id / 100) : isG(id) ? 'g' + Math.floor(gn(id) / 100) : isP(id) ? 'phr' : isD(id) ? 'dif' : 'kana'; // difficult points are "d7"
 const card = id => { const c = D.get(docOf(id), id); return alive(c) && c[0] >= 0 ? c : null; };
 const setCard = (id, c) => D.put(docOf(id), id, c);
 const blank = () => [-1, 0, 0, 0, 0, now()];
 function cards() {
   const out = [];
-  for (const d of D.docIds()) if (d === 'kana' || d === 'phr' || /^[sg]\d+$/.test(d)) {
+  for (const d of D.docIds()) if (d === 'kana' || d === 'phr' || d === 'dif' || /^[sg]\d+$/.test(d)) {
     const all = D.all(d);
     for (const k in all) if (alive(all[k]) && all[k][0] >= 0) out.push([d[0] === 's' ? +k : k, all[k]]);
   }
@@ -224,7 +225,7 @@ function gramMore(g) {
   return `<div class="more gram"><p class="note"><b>接续</b><br>${rich(g.c)}</p><p class="note">${rich(g.d)}</p><ul class="ex">${ex}</ul>
     ${g.note ? `<p class="note"><b>注意</b><br>${rich(g.note)}</p>` : ''}${g.cmp ? `<p class="note"><b>对比</b><br>${rich(g.cmp)}</p>` : ''}</div>`;
 }
-const cardOf = (id, c) => typeof id === 'number' ? wordCard(word[id], c) + wordMore(word[id]) : isG(id) ? gramCard(gram[gn(id)], c) + gramMore(gram[gn(id)]) : isP(id) ? phraseCard(reader.phrase(id), c) : kanaCard(id, c, true);
+const cardOf = (id, c) => typeof id === 'number' ? wordCard(word[id], c) + wordMore(word[id]) : isG(id) ? gramCard(gram[gn(id)], c) + gramMore(gram[gn(id)]) : isP(id) ? phraseCard(reader.phrase(id), c) : isD(id) ? hard.cardHTML(id, band(c)) : kanaCard(id, c, true);
 const phraseCard = (p, c) => `<div class="sign"><div class="face"><div class="pos" style="margin-top:2px">${esc(p.scene)}</div><p class="sent" lang="ja" style="padding-top:6px">${rubyG(p.ja)}</p><div class="mean" style="margin-top:4px">${esc(p.zh)}</div><div style="margin-top:10px">${playBtn()}</div></div>${band(c)}</div><p class="note" style="margin-top:10px">${rich(p.note)}</p>`;
 const sayEx = (n, i) => A.saySentence(n, i, bare(gram[n].ex[i][0]));
 function drawKana(k) {
@@ -325,9 +326,9 @@ function viewToday() {
   <div class="strip"><div class="wrap stops" aria-label="各复习间隔上的数量">${stop.map((n, i) => `<div><b>${n}</b>${S.LABEL[i]}</div>`).join('')}</div></div>
   <div class="wrap"><section class="two"><div><h2>未来七天的复习量</h2>${forecastHTML(7)}</div><div><h2>各级进度</h2>${levelBars()}</div></section>
   <section style="padding-top:0" id="tread" hidden><h2>今天读点什么</h2><ul class="list"></ul></section>
-  <p class="fine" style="padding-bottom:36px">上图横轴按复习次序排列，每站之间是下一次复习的间隔；站点上的数字是你现在停在那里的假名、单词、语法和常用语数。虚线是艾宾浩斯 1885 年的实测数据，实线是估算。</p></div>`;
+  <p class="fine" style="padding-bottom:36px">上图横轴按复习次序排列，每站之间是下一次复习的间隔；站点上的数字是你现在停在那里的假名、单词、语法、难点和常用语数。虚线是艾宾浩斯 1885 年的实测数据，实线是估算。</p></div>`;
   curveRO.disconnect(); curveRO.observe($('#curve')); drawCurve();
-  if (!fresh || pref('kanaSkip')) reader.suggest().then(h => { const e = $('#tread'); if (e && h) { e.querySelector('ul').innerHTML = h; e.hidden = false; } }).catch(() => {});
+  if (!fresh || pref('kanaSkip')) Promise.all([reader.suggest(), hard.suggest().catch(() => '')]).then(([a, b]) => a + b).then(h => { const e = $('#tread'); if (e && h) { e.querySelector('ul').innerHTML = h; e.hidden = false; } }).catch(() => {});
 }
 
 /* ---------- study session ---------- */
@@ -338,7 +339,7 @@ function begin(mode, list) {
   s = { mode, list, group: null, q: null, done: 0, rev: 0, ok: 0, fresh: 0, extra: 0, extraG: 0, hist: [], early: new Set(mode === 'early' ? plan().soon.map(x => x[0]) : []), t: now() };
   document.body.classList.add('study'); enter(); scrollTo(0, 0); next();
   // fetch every level that today's reviews need now, so there is no pause between questions
-  for (const id of list || dueIds()) (typeof id === 'number' ? loadLevel(levelOf(id)) : isG(id) ? loadGram(gLevelOf(gn(id))) : isP(id) ? reader.load('phrases') : loadStrokes()).catch(() => {});
+  for (const id of list || dueIds()) (typeof id === 'number' ? loadLevel(levelOf(id)) : isG(id) ? loadGram(gLevelOf(gn(id))) : isP(id) ? reader.load('phrases') : isD(id) ? hard.load() : loadStrokes()).catch(() => {});
 }
 let cameFrom = 'today';
 const enter = () => { if (location.hash !== '#lesson') { cameFrom = here(); location.hash = 'lesson'; } };
@@ -450,6 +451,7 @@ function pickType(id, c, where) {
 async function ask(id, where) {
   if (isG(id)) return askGram(id, where);
   if (isP(id)) return askPhrase(id, where);
+  if (isD(id)) return askHard(id, where);
   const num = typeof id === 'number'; if (num) { await during(ensure(id)); A.preload(id); } else await during(loadStrokes());
   const c = card(id), type = pickType(id, c, where), q = s.q = { id, where, type, kind: 'ask' }; s.t = now();
   const w = num ? word[id] : null;
@@ -498,6 +500,15 @@ async function askPhrase(id, where) {
   const [hint, body] = ja ? [`${p.scene}：用日语怎么说？`, `<div class="ask" style="font-size:24px">${esc(p.zh)}</div>`] : type === 'hear' ? ['听到的是什么意思？', playBtn(true)] : ['是什么意思？', `<p class="sent" lang="ja">${rubyG(p.ja)}</p>`];
   frame(`<p class="hint">${hint}</p>${face(body)}<div class="opts one">${q.opts.map((o, i) => `<button class="opt${ja ? '' : ' zh'}" data-act="opt" data-i="${i}"${ja ? ' lang="ja"' : ''}>${ja ? rubyG(o[0]) : esc(o[0])}</button>`).join('')}</div>`, '<p class="fine keys">按 1 到 4 选择</p>');
   if (type === 'hear') say(id);
+}
+/* difficult points */
+async function askHard(id, where) {
+  await during(hard.load());
+  const c = card(id), v = hard.question(id, c ? c[3] : 0), q = s.q = { id, where, type: pref('mode') === 'flip' ? 'flip' : 'hard', kind: 'ask', silent: true }; s.t = now();
+  const face = inner => `<div class="sign"><div class="face"><span class="lvl">${v.x.lv}</span><div class="pos" style="margin-top:2px">难点</div>${inner}</div>${band(c)}</div>`;
+  if (q.type === 'flip') return frame(`<p class="hint">想一想区别在哪里</p>${face(`<p class="mean" style="font-size:23px;margin-top:8px">${rich(v.x.t)}</p>`)}`, '<button class="btn main" data-act="reveal">看答案</button>');
+  q.opts = v.opts; q.why = v.why; if (v.gap) q.full = [v.q.replace('（　）', () => `\u0001${v.opts.find(o => o[1])[0]}\u0002`), v.zh];
+  frame(`<p class="hint">${rich(v.x.t)}</p>${face(v.gap ? `<p class="sent" lang="ja" style="padding-top:8px">${hard.gapped(v.q)}</p><p class="mean" style="font-size:17px">${rich(v.zh)}</p>` : `<p class="mean" style="font-size:20px;margin-top:8px">${rich(v.q)}</p>`)}<div class="opts one${q.opts.every(o => bare(o[0]).length < 12) ? ' two2' : ''}">${q.opts.map((o, i) => `<button class="opt${v.ja ? '' : ' zh'}" data-act="opt" data-i="${i}"${v.ja ? ' lang="ja"' : ''}>${rubyG(o[0])}</button>`).join('')}</div>`, '<p class="fine keys">按 1 到 4 选择</p>');
 }
 /* grammar questions */
 const GTYPES = ['mean', 'order', 'cloze', 'rev', 'order', 'cloze', 'mean', 'order', 'cloze'];
@@ -575,8 +586,9 @@ function resolve(ok, extra = '', typo = false) {
   const wrongInfo = !ok && q.opts ? q.opts.filter(o => o[2]).map(o => `${esc(o[2])} ${esc(bare(o[0]))}`).join('；') : '';
   const top = $('.stage'), st = c ? c[0] : 0, n = g => S.nextStage(st, g);
   const filled = q.full ? `<div class="filled"><p class="sent" lang="ja">${rubyG(q.full[0]).replace('\u0001', '<mark>').replace('\u0002', '</mark>')}</p><p class="muted">${rich(q.full[1])}</p>${q.why ? `<p style="margin-top:8px">${rich(q.why)}</p>` : ''}</div>` : q.parts ? `<div class="filled"><p class="sent" lang="ja">${rubyG(q.parts.join(''))}</p><p class="muted">${rich(gram[gn(q.id)].ex[q.exi][1])}</p></div>` : '';
+  const reason = isD(q.id) && q.why && !q.full ? `<div class="filled"><p style="padding-top:10px">${rich(q.why)}</p></div>` : '';
   const claim = typo && q.where === 'review' ? `<p class="hint"><button class="link" data-act="rate" data-g="ok">${typo}</button></p>` : '';
-  top.innerHTML = `${extra}${claim}${filled}<div style="margin-top:14px">${cardOf(q.id, c)}</div>${wrongInfo ? `<p class="note fine">其他选项：${wrongInfo}</p>` : ''}`;
+  top.innerHTML = `${extra}${claim}${filled}${reason}<div style="margin-top:14px">${cardOf(q.id, c)}</div>${wrongInfo ? `<p class="note fine">其他选项：${wrongInfo}</p>` : ''}`;
   const btn = (g, name, cls = '') => `<button class="${cls}" data-act="rate" data-g="${g}">${name}<span>${n(g) === S.DONE ? '已掌握' : S.LABEL[n(g)] + '后'}</span></button>`;
   let act;
   if (q.where !== 'review') act = `<p class="verdict ${ok ? 'good' : 'bad'}">${ok ? '答对了' : '再记一下'}</p><button class="btn main" data-act="next">继续</button>`;
@@ -584,8 +596,8 @@ function resolve(ok, extra = '', typo = false) {
   else if (ok) act = `<p class="verdict good">答对了，感觉怎么样？</p><div class="rates three">${btn('vague', '模糊')}${btn('ok', '记得', 'o')}${btn('easy', '简单')}</div>`;
   else act = `<p class="verdict bad">没记住，10 分钟后再来</p><button class="btn main" data-act="rate" data-g="forget">继续</button>`;
   $('.act').innerHTML = act;
-  if (pref('auto') && !q.silent) say(q.id);
-  if (!num && !isG(q.id)) animate(top);
+  if (pref('auto') && !q.silent && !isD(q.id)) say(q.id);
+  if (!num && !isG(q.id) && !isD(q.id)) animate(top);
   scrollTo(0, 0);
 }
 const spent = () => Math.min(60, Math.round((now() - s.t) / 1000));
@@ -662,7 +674,7 @@ const stText = c => !c ? '未学' : c[0] === S.DONE ? '已掌握' : S.LABEL[c[0]
 const THEMES = ['四季与自然', '心绪与思念', '姿态与气质', '美与修养', '敬语与书信', '评论与书面语', '四字熟语', '惯用句与谚语', '文语副词与连接', '文学动词', '书面形容词'];
 function viewWords() {
   const v = cur(), g = onG(); v.lv ??= pref('level');
-  main.innerHTML = `<div class="wrap"><section><h1>${g ? '语法' : '词库'}</h1><div class="tools"><div class="seg" role="group" aria-label="级别">${[...(g ? LEVELS : WORDS), '全部'].map((l, i) => `<button data-act="wlv" data-v="${i}" aria-pressed="${v.lv === i}">${l}</button>`).join('')}</div>
+  main.innerHTML = `<div class="wrap"><section><div class="headline"><h1>${g ? '语法' : '词库'}</h1><a class="btn small" href="#hard">难点对比</a></div><div class="tools"><div class="seg" role="group" aria-label="级别">${[...(g ? LEVELS : WORDS), '全部'].map((l, i) => `<button data-act="wlv" data-v="${i}" aria-pressed="${v.lv === i}">${l}</button>`).join('')}</div>
     <div class="seg" role="group" aria-label="筛选" style="justify-self:start">${Object.entries(FILTER).map(([k, t]) => `<button data-act="wf" data-v="${k}" aria-pressed="${v.f === k}">${t}</button>`).join('')}</div>
     <input id="search" type="search" placeholder="${g ? '搜索句型、罗马音或中文意思' : '搜索汉字、假名、罗马音或中文'}" aria-label="搜索" value="${esc(v.q)}">${!g && v.lv === 5 ? `<label class="theme">主题 <select id="theme"><option value="">全部主题</option>${THEMES.map(t => `<option${v.th === t ? ' selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}</div>${!g && v.lv === 5 ? '<p class="muted" style="margin-bottom:14px">N1 之上的文雅词、书面语、敬语、四字熟语和惯用句。学完 N1 会自动排到，也可以现在就挑一个主题来学。</p>' : ''}
     <div id="wlist"><p class="loading">正在加载…</p></div></section></div>`;
@@ -700,6 +712,7 @@ async function openWord(id) {
   d.innerHTML = `${g ? gramCard(gram[gn(id)], c) : wordCard(word[id], c)}<p style="margin:14px 0 6px">${info}</p>${g ? gramMore(gram[gn(id)]) : wordMore(word[id])}<div class="row dact">${g ? '<button class="btn small" data-act="drill">做练习</button>' : ''}
     ${c ? '<button class="btn small" data-act="again">重新学</button>' : ''}${c?.[0] === S.DONE ? '' : '<button class="btn small" data-act="known">我已掌握</button>'}<button class="btn small main" data-act="shut" style="margin-left:auto">关闭</button></div>`;
   if (!d.open) d.showModal(); d.scrollTop = 0;
+  hard.related(id).then(list => { if (openId !== id || !d.open || !list.length) return; d.querySelector('.dact').insertAdjacentHTML('beforebegin', `<div class="note"><b>相关难点</b><br>${list.map(x => `<button class="link" data-act="hopen" data-id="${x.id}">${rich(x.t)}</button>`).join('<br>')}</div>`); }).catch(() => {});
 }
 
 /* ---------- progress ---------- */
@@ -817,19 +830,21 @@ const exam = makeExam({ $, main, esc, rubyG, rich, bare, word, gram, loadLevel, 
 Object.assign(act, exam.act, { goTests: () => { location.hash = 'tests'; } });
 const reader = makeReader({ $, main, esc, rubyG, rich, bare, word, ensure, card, setCard, addLog, setPref, pref, alive, shuffle, toast, LEVELS, ICON, begin, posText, loadLevel, hasKanji, ensureG, gram });
 Object.assign(act, reader.act);
+const hard = makeHard({ $, main, esc, rubyG, rich, bare, word, gram, ensure, ensureG, card, setCard, pref, alive, shuffle, toast, LEVELS, ICON });
+Object.assign(act, hard.act);
 const busy = () => !!s || exam.active();
-const VIEWS = { read: reader.view, tests: exam.view, today: viewToday, kana: viewKana, words: viewWords, grammar: viewWords, progress: viewProgress, prefs: viewPrefs };
-const here = () => { const h = location.hash.slice(1); return VIEWS[h] || /^read-\w+$/.test(h) ? h : 'today'; };
+const VIEWS = { read: reader.view, hard: hard.view, tests: exam.view, today: viewToday, kana: viewKana, words: viewWords, grammar: viewWords, progress: viewProgress, prefs: viewPrefs };
+const here = () => { const h = location.hash.slice(1); return VIEWS[h] || /^(read-\w+|hard-\d+)$/.test(h) ? h : 'today'; };
 function route() {
   if (location.hash === '#lesson') history.replaceState(null, '', '#' + cameFrom);
   if (s) { s = null; clearInterval(waitT); document.body.classList.remove('study'); }
-  exam.close(); reader.leave();
+  exam.close(); reader.leave(); hard.leave();
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
   tip.hidden = true;
-  document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + (here() === 'tests' ? 'progress' : here().replace(/-.*/, '')) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  const h = here(); if (h.startsWith('read-')) reader.open(h.slice(5)); else VIEWS[h]();
+  document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + (here() === 'tests' ? 'progress' : here().startsWith('hard') ? 'grammar' : here().replace(/-.*/, '')) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  const h = here(); if (h.startsWith('read-')) reader.open(h.slice(5)); else if (h.startsWith('hard-')) hard.open(+h.slice(5)); else VIEWS[h]();
 }
-function refresh() { if (busy()) return; const v = here(); if (v.startsWith('read-')) return; if (v === 'words' || v === 'grammar') listWords(); else if (v !== 'prefs') { const y = scrollY; VIEWS[v](); scrollTo(0, y); } }
+function refresh() { if (busy()) return; const v = here(); if (/^(read|hard)-/.test(v)) return; if (v === 'words' || v === 'grammar') listWords(); else if (v !== 'prefs') { const y = scrollY; VIEWS[v](); scrollTo(0, y); } }
 addEventListener('hashchange', () => { if (location.hash === '#lesson' && busy()) return; route(); scrollTo(0, 0); });
 addEventListener('voice', () => { if (here() === 'prefs' && !busy() && !$('#restore')?.value) viewPrefs(); });
 D.onChange(why => {
