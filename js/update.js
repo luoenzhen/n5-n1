@@ -1,6 +1,6 @@
 // Browsers may keep old files for ten minutes, and a tab left open never changes by itself.
 // version.json is always fetched fresh; when it names another version, every file is fetched again and the page reloads.
-export const VERSION = '5c2bd7ed23'; // written by tools/release.py
+export const VERSION = '3d2dfc9e83'; // written by tools/release.py
 const TRIED = 'jp-updated-to';
 let busy = () => false, checked = 0, bar = null;
 async function newest() { try { const r = await fetch('version.json', { cache: 'no-store' }); return r.ok ? (await r.json()).v : null; } catch { return null; } }

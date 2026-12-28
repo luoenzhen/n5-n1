@@ -184,7 +184,7 @@ export function makeExam(ctx) {
       <h2 style="margin-top:28px">定级测试</h2><p class="muted">不知道从哪一级学起？先测五十音，再从 N5 往上，每级 10 题，答对不到 7 题就停。遇到不会的直接点“不会”，结果更准。</p><p style="margin-top:14px"><button class="btn main" data-act="xplace">开始定级</button></p></section>
       <section style="padding-top:0"><h2>升级测试</h2><p class="muted">每级 30 题，包括词汇、语法、阅读和听力，大约 20 到 30 分钟。做完才显示答案，中途离开会保存。</p>
       <ul class="list" style="margin-top:14px">${LEVELS.map((l, i) => { const mine = rec.filter(v => !v.place && v.r[0] === i), best = mine.length ? Math.max(...mine.map(v => Math.round(v.r[1] / v.r[2] * 100))) : null; return `<li class="xrow"><b>${l}</b><span>${passed(i) ? '已通过' : mine.length ? '还没通过' : '没考过'}${best != null ? `，最好 ${best}%` : ''}<span class="fine">，学过 ${Math.floor(seen(i) * 100)}%</span></span><button class="btn small" data-act="xlevelgo" data-v="${i}">${mine.length ? '再考一次' : '开始'}</button></li>`; }).join('')}</ul>
-      <p class="fine" style="margin-top:12px">词汇和语法题每次随机抽取。阅读和听力每级各 5 题，重考时会重复。</p></section>
+      <p class="fine" style="margin-top:12px">词汇和语法题每次随机抽取。阅读和听力每级各 5 题，重考时会重复。</p><p style="margin-top:16px"><a href="#read-after">N1 之后还能考什么？</a></p></section>
       ${rec.length ? `<section style="padding-top:0"><h2>记录</h2><table><tr><th>日期</th><th>测试</th><th class="n">答对</th><th>结果</th></tr>${rec.slice(0, 20).map(v => `<tr><td>${day(v.t)}</td><td>${v.place ? '定级' : LEVELS[v.r[0]]}</td><td class="n">${v.r[1]} / ${v.r[2]}</td><td>${v.place ? (v.r[0] < 0 ? '五十音' : LEVELS[v.r[0]] + ' 起') : v.r[8] ? '通过' : '未通过'}</td></tr>`).join('')}</table></section>` : ''}</div>`;
   }
 

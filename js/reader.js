@@ -3,7 +3,7 @@ import * as S from './srs.js';
 import * as A from './audio.js';
 import * as D from './store.js';
 
-const TABS = { talk: '会话', phrase: '常用语', school: '课文', lit: '名著', song: '歌曲' };
+const TABS = { talk: '会话', phrase: '常用语', school: '课文', lit: '名著', song: '歌曲', pro: '进阶' };
 const GROUPS = { story: ['分级短文', '原创短文，从最简单的句子开始。'], school1: ['日本小学', '小学国语和音乐课本里常见的作品。'], school2: ['日本中学', '中学国语课本里常见的作品和古文。'] };
 
 export function makeReader(ctx) {
@@ -28,6 +28,7 @@ export function makeReader(ctx) {
       if (t === 'talk') html = `<p class="muted">林雨从上海来到东京留学。跟着她过一年，每集一个真实场景：先听，再跟读，最后扮演角色。</p><ul class="list">${(await load('talks')).map(e => row(e.id, '', `${e.no}. ${e.t}`, e.key.zh, e.lv)).join('')}</ul>`;
       else if (t === 'phrase') html = `<p class="muted">出门就能用的一百句，按场景分好。可以整组加入每天的复习。</p><ul class="list">${(await load('phrases')).map((g, i) => { const n = g.items.filter((_, k) => card('p' + (i * 10 + k))).length; return `<li><button class="it rd" data-act="ropen" data-id="p${i}"><span class="lvl2">${g.items.length} 句</span><span><span class="w">${esc(g.name)}</span><span class="fine" lang="ja">${esc(bare(g.items[0][0]))} ${esc(bare(g.items[1][0]))}</span></span><span class="st">${n ? `在复习 ${n}` : ''}</span></button></li>`; }).join('')}</ul>`;
       else if (t === 'song') html = await songList();
+      else if (t === 'pro') html = proList(await load('pro'));
       else {
         const all = await load('texts'), list = g => `<ul class="list">${all.filter(x => x.g === g).map(x => row(x.id, x.t, x.tz, x.by, x.lv)).join('')}</ul>`;
         html = t === 'lit' ? `<p class="muted">日本近代文学的名段，多数也在高中国语课本里。原文难，先看译文再听朗读也可以。</p>${list('lit')}` : Object.entries(GROUPS).map(([g, [n, d]]) => `<h2 style="margin-top:26px">${n}</h2><p class="muted">${d}</p>${list(g)}`).join('') + '<p class="fine" style="margin-top:18px">现行课本里仍受版权保护的作品没有收录。名篇都是节选，原文来自青空文库。</p>';
@@ -40,21 +41,25 @@ export function makeReader(ctx) {
   async function open(id) {
     leave(); doc = null;
     if (id === 'lyric') return lyricPage();
+    if (id === 'after') return afterPage();
+    if (id[0] === 'z') return setPage(id);
+    if (id[0] === 'w') return writePage(id);
     if (id[0] === 'q') return songPage(+id.slice(1));
     main.innerHTML = '<p class="loading">正在加载…</p>';
-    const kind = id[0] === 'p' ? 'phrases' : id[0] === 'e' ? 'talks' : 'texts', me = ++run;
+    const kind = id[0] === 'p' ? 'phrases' : id[0] === 'e' ? 'talks' : /[bx]/.test(id[0]) ? 'pro' : 'texts', me = ++run;
     let all; try { all = await load(kind); } catch { if (me === run) failed('rretry'); return; }
     if (me !== run) return;
     if (kind === 'phrases') return scene(+id.slice(1));
+    if (kind === 'pro') all = id[0] === 'b' ? all.talks : all.texts;
     const x = all.find(v => v.id === id); if (!x) { location.replace('#read'); return; }
-    const talk = kind === 'talks';
+    const talk = kind === 'talks' || id[0] === 'b', pro = kind === 'pro';
     doc = { id, x, talk, role: '', lines: x.lines.map(l => talk ? { who: l[0], ja: l[1], zh: l[2] } : { ja: l[0], zh: l[1] }) };
     quiz = x.quiz.map(q => ({ q: q[0], o: shuffle(q[1].map((t, i) => [t, i === 0])), why: q[2], zh: q[3] || '', pick: null }));
-    state.tab = talk ? 'talk' : x.g === 'lit' ? 'lit' : x.g === 'song' ? 'song' : 'school';
+    state.tab = pro ? 'pro' : talk ? 'talk' : x.g === 'lit' ? 'lit' : x.g === 'song' ? 'song' : 'school';
     const links = talk ? x.words.map(w => [w[3], w[0], w[1], w[2]]) : x.words.map(i => [i]);
     main.innerHTML = `<div class="wrap narrow reader${state.zh ? '' : ' nozh'}"><section>
       <p><a class="back" href="#read">返回列表</a></p>
-      ${talk ? `<h1>${esc(x.t)}</h1><p class="muted" style="margin-top:8px">第 ${x.no} 集，${x.lv}</p><p style="margin-top:10px">${esc(x.scene)}</p>` : `<h1 lang="ja">${rubyG(x.t)}</h1><p class="muted" style="margin-top:8px">${esc(x.tz)}，${esc(x.by)}，约 ${x.lv}${x.src ? '（节选）' : ''}</p><p style="margin-top:10px">${rich(x.d)}</p>`}
+      ${talk ? `<h1>${esc(x.t)}</h1><p class="muted" style="margin-top:8px">${pro ? x.c : `第 ${x.no} 集`}，${x.lv}</p><p style="margin-top:10px">${esc(x.scene)}</p>` : `<h1 lang="ja">${rubyG(x.t)}</h1><p class="muted" style="margin-top:8px">${esc(x.tz)}，${esc(x.by)}，约 ${x.lv}${x.src ? '（节选）' : ''}</p><p style="margin-top:10px">${rich(x.d)}</p>`}
       <div class="tool"><button class="btn small main" data-act="rplay" id="rplay">连续朗读</button><button class="btn small" data-act="rfuri" aria-pressed="${pref('furi')}">假名</button><button class="btn small" data-act="rzh" aria-pressed="${state.zh}">译文</button>
       ${talk ? `<label class="role">我来扮演 <select id="rrole"><option value="">不扮演</option>${Object.entries(x.roles).map(([k, r]) => `<option value="${k}">${esc(r[1])}</option>`).join('')}</select></label>` : ''}</div>
       <p class="hint" id="rhint" role="status" hidden></p>
@@ -217,6 +222,56 @@ export function makeReader(ctx) {
     out.scrollIntoView({ block: 'start' });
   }
 
+  /* ---------- after N1: exams, business, natural speech, reading between the lines, writing ---------- */
+  const item = (id, t, sub, mark) => `<li><button class="it rd" data-act="ropen" data-id="${id}"><span class="lvl2">${mark}</span><span><span class="w">${rich(t)}</span><span class="fine">${rich(sub)}</span></span><span class="st">${done(id) ? (id[0] === 'z' ? `${done(id)[1]}/${done(id)[2]}` : id[0] === 'w' ? '练过' : '读过') : ''}</span></button></li>`;
+  const SKILLS = [['敬语', '尊敬语、自谦语不混用。', ['z1']], ['商务日语', '会议、谈判、电话、拜访、汇报。', ['b1', 'b2', 'b3', 'b4', 'b5', 'z2']], ['自然口语', '朋友和同事之间真正怎么说。', ['b6', 'b7']], ['言外之意', '听懂没说出口的意思。', ['b8', 'b9', 'b10', 'z3']], ['高级阅读', '社论、论文、评论和演讲。', ['x1', 'x2', 'x3', 'x4']], ['高级写作', '邮件、报告、小论文，写完对照参考答案。', ['w1', 'w2', 'w3', 'w4', 'z8']], ['语言综合和汉字', '母语者考试的常见题。', ['z4', 'z7', 'z5', 'z6']]];
+  const find = (p, id) => [...p.talks, ...p.texts, ...p.sets, ...p.write].find(x => x.id === id);
+  const line = (p, id) => { const x = find(p, id); return item(id, x.t, x.d && id[0] !== 'x' ? x.d : x.scene || x.tz, { b: '会话', x: '阅读', z: `${x.quiz?.length} 题`, w: '写作' }[id[0]]); };
+  function proList(p) {
+    return `<p class="muted">过了 N1 以后学什么？JLPT 不考说和写，所以合格了也未必能流畅交流。这里按能力分成七类，都在 N1 之后的考试和工作里用得上。</p>
+      <div class="filled" style="text-align:left"><p style="padding-top:10px"><b>N1 之后还能考什么？</b>五种考试的等级、内容和准备方法，还有推荐路线。</p><p style="margin-top:10px"><a class="btn small main" href="#read-after">看考试介绍</a></p></div>
+      ${SKILLS.map(([n, d, ids]) => `<h2 style="margin-top:28px">${n}</h2><p class="muted">${d}</p><ul class="list">${ids.map(i => line(p, i)).join('')}</ul>`).join('')}<p class="fine" style="margin-top:18px">高级单词和语法在“词库”和“语法”的“高级”里，文学作品在“名著”里。</p>`;
+  }
+  async function pro(id) { const me = ++run; main.innerHTML = '<p class="loading">正在加载…</p>'; let p; try { p = await load('pro'); } catch { if (me === run) failed('rretry'); return null; } if (me !== run) return null; state.tab = 'pro'; const x = id && find(p, id); if (id && !x) { location.replace('#read'); return null; } doc = { id: id || 'after', x, song: true }; return [p, x]; }
+  async function afterPage() {
+    const r = await pro(); if (!r) return; const p = r[0], step = (a, b) => `<li><b>${a}</b><span>${b}</span></li>`;
+    main.innerHTML = `<div class="wrap narrow reader"><section><p><a class="back" href="#read">返回列表</a></p><h1>N1 之后考什么</h1><p class="muted" style="margin-top:8px">N1 是 JLPT 的最高级，但不是日语的终点。</p>
+      <h2 style="margin-top:26px">推荐路线</h2><ol class="route">${step('N5 → N4', '基础日语')}${step('N3 → N2', '独立交流')}${step('N1', '高级理解能力')}${step('BJT J1+，J.TEST 特A级', '高级实用和商务日语')}${step('日本语检定 1 级，汉检 1 级', '挑战母语者级别的考试')}</ol><p class="fine">想考日本的大学，走 EJU 这条线，不必等到 N1。</p></section>
+      <section class="flat"><h2>五种考试</h2>${p.exams.map(e => `<div class="exam"><h3>${esc(e.n)}</h3><p class="fine" lang="ja">${esc(e.ja)}</p><p style="margin-top:8px">${rich(e.d)}</p><dl><dt>最高</dt><dd>${esc(e.top)}</dd><dt>适合</dt><dd>${esc(e.who)}</dd><dt>考什么</dt><dd>${esc(e.parts.join('；'))}</dd></dl><p class="fine" style="margin-top:8px">在这里准备：</p><ul class="list">${e.use.map(i => line(p, i)).join('')}</ul><p style="margin-top:8px"><a href="${esc(e.url)}" target="_blank" rel="noopener">官方网站</a></p></div>`).join('')}<p class="fine" style="margin-top:14px">等级和分数是 2026 年 12 月查到的，报名前请以官方网站为准。这里的练习是按各考试的方向编写的，不是真题。</p></section>
+      <section class="flat"><h2>N1 和真正精通之间</h2><p>JLPT 只考读和听。要流畅地和日本人交流，还要补这几样：</p><ul class="gaps">${SKILLS.slice(0, 6).map(([n, d]) => `<li><b>${n}</b>：${d}</li>`).join('')}</ul><p style="margin-top:12px"><a class="btn main" href="#read" data-act="rtab" data-v="pro">去练习</a></p></section></div>`;
+  }
+  const mark2 = t => rubyG(t).replace('（　）', '<span class="gap" role="img" aria-label="空格"></span>').replace(/【([^】]*)】/g, '<u>$1</u>');
+  async function setPage(id, only) {
+    const r = await pro(id); if (!r) return; const x = r[1], qs = only || x.quiz; doc.all = x.quiz;
+    doc.qs = shuffle([...qs]).map(q => ({ src: q, q: q[0], o: shuffle(q[1].map((t, i) => [t, i === 0])), why: q[2], zh: q[3], pick: null })); doc.redo = !!only;
+    main.innerHTML = `<div class="wrap narrow reader"><section><p><a class="back" href="#read">返回列表</a></p><h1>${rich(x.t)}</h1><p class="muted" style="margin-top:8px">${x.c}，对应 ${esc(x.e)}</p><p style="margin-top:10px">${rich(x.d)}</p><div id="zq"></div></section></div>`; scrollTo(0, 0); drawSet();
+  }
+  function drawSet() {
+    const box = $('#zq'), qs = doc.qs, right = qs.filter(q => q.pick != null && q.o[q.pick][1]).length, left = qs.filter(q => q.pick == null).length;
+    box.innerHTML = qs.map((q, n) => { const jq = /[ぁ-ヺ]/.test(q.q) && !/[？?]$/.test(q.q.replace(/[ぁ-ヺ].*は？$/, '')) || /（　）|【/.test(q.q), j = q.o.some(o => /[ぁ-ヺ]/.test(o[0])); return `<div class="rq"><p class="xq"><span class="fine">${n + 1}. </span>${jq ? `<span lang="ja">${mark2(q.q)}</span>` : rich(q.q)}</p>${q.zh && !q.q.includes(q.zh) ? `<p class="muted">${rich(q.zh)}</p>` : ''}<div class="opts one${q.o.every(o => bare(o[0]).length < 12) ? ' two2' : ''}${q.pick != null ? ' over' : ''}">${q.o.map((o, i) => `<button class="opt${j ? '' : ' zh'}${q.pick != null && o[1] ? ' yes' : q.pick === i ? ' no' : ''}" data-act="zpick" data-n="${n}" data-i="${i}"${j ? ' lang="ja"' : ''}${q.pick != null ? ' disabled' : ''}>${rubyG(o[0])}</button>`).join('')}</div>${q.pick != null ? `<p class="why">${rich(q.why)}</p>` : ''}</div>`; }).join('')
+      + (left ? `<p class="fine" style="margin-top:14px">还有 ${left} 题</p>` : `<p class="verdict good" style="margin-top:18px;text-align:left" role="status">答对 ${right} / ${qs.length} 题</p><div class="row">${right < qs.length ? '<button class="btn main" data-act="zredo">只做错的</button>' : ''}<button class="btn" data-act="zagain">全部再做一遍</button></div>`);
+  }
+  function zpick(b) {
+    const q = doc.qs[+b.dataset.n]; if (!q || q.pick != null) return; q.pick = +b.dataset.i;
+    if (!doc.redo && doc.qs.every(v => v.pick != null)) D.put('read', doc.id, [1, doc.qs.filter(v => v.o[v.pick][1]).length, doc.qs.length, Date.now()]);
+    drawSet();
+  }
+  const DR = 'jp-drafts-1', drafts = () => { try { const v = JSON.parse(localStorage.getItem(DR)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } };
+  async function writePage(id) {
+    const r = await pro(id); if (!r) return; const x = r[1], mine = drafts();
+    main.innerHTML = `<div class="wrap narrow reader${state.zh ? '' : ' nozh'}"><section><p><a class="back" href="#read">返回列表</a></p><h1>${rich(x.t)}</h1><p class="muted" style="margin-top:8px">${esc(x.e)}</p><p style="margin-top:10px">${rich(x.d)}</p>
+      <h2 style="margin-top:24px">结构</h2><ol class="steps">${x.steps.map(s => `<li>${rich(s)}</li>`).join('')}</ol></section>
+      <section class="flat"><h2>范文</h2><ul class="ex phr">${x.lines.map((l, i) => `<li><p lang="ja">${rubyG(l[0])}</p><button class="icon" data-act="wsay" data-i="${i}" aria-label="朗读">${small}</button><p class="zh">${rich(l[1])}</p></li>`).join('')}</ul></section>
+      <section class="flat"><h2>好用的表达</h2>${x.notes.map(n => `<p class="note"><b lang="ja">${rubyG(n[0])}</b><br>${rich(n[1])}</p>`).join('')}</section>
+      <section class="flat"><h2>动笔写</h2><p class="muted">先自己写，再对照。草稿只留在这个浏览器里。</p>${x.tasks.map((t, i) => { const v = mine[id + i] || ''; return `<div class="task"><p style="margin-top:20px"><b>题目 ${i + 1}</b><br>${rich(t[0])}</p><textarea data-draft="${id + i}" data-want="${t[4]}" rows="${t[4] > 200 ? 14 : 5}" lang="ja" spellcheck="false" maxlength="3000" aria-label="题目 ${i + 1} 的草稿">${esc(v)}</textarea><p class="fine"><span class="count">${count(v)}</span> 字，参考 ${t[4] > 200 ? '400 到 500' : t[4] + ' 字左右'}</p><button class="btn small" data-act="wshow" data-i="${i}" aria-expanded="false">对照参考答案</button><div class="answer" hidden></div></div>`; }).join('')}</section></div>`;
+  }
+  const count = t => [...t.replace(/\s/g, '')].length;
+  main.addEventListener('input', e => { const k = e.target.dataset?.draft; if (!k) return; e.target.closest('.task').querySelector('.count').textContent = count(e.target.value); const d = drafts(); if (e.target.value) d[k] = e.target.value; else delete d[k]; try { localStorage.setItem(DR, JSON.stringify(d)); } catch { /* full or blocked: the text stays on the page */ } });
+  function wshow(b) {
+    const t = doc.x.tasks[+b.dataset.i], box = b.nextElementSibling, open = box.hidden; box.hidden = !open; b.setAttribute('aria-expanded', open); b.textContent = open ? '收起参考答案' : '对照参考答案';
+    if (open) { box.innerHTML = `<p><b>检查这几点</b></p><ul>${t[1].map(c => `<li>${rich(c)}</li>`).join('')}</ul><p style="margin-top:12px"><b>参考答案</b></p><p class="model" lang="ja">${rubyG(t[2])}</p><p class="muted">${rich(t[3])}</p><p class="fine">写法不止一种，意思和语气对就可以。</p>`; if (!done(doc.id)) D.put('read', doc.id, [1, 0, 0, Date.now()]); }
+  }
+
   /* ---------- the next thing to read, for the start page ---------- */
   async function suggest() {
     const [talks, texts] = await Promise.all([load('talks'), load('texts')]), lv = pref('level');
@@ -224,7 +279,7 @@ export function makeReader(ctx) {
     return [t && row(t.id, '', `会话：${t.t}`, t.key.zh, t.lv), x && row(x.id, x.t, x.tz, x.by, x.lv)].filter(Boolean).join('');
   }
   function next() {
-    const list = doc.talk ? data.talks : data.texts.filter(v => ['lit', 'song'].includes(doc.x.g) ? v.g === doc.x.g : !['lit', 'song'].includes(v.g)), i = list.findIndex(v => v.id === doc.id);
+    const list = data.pro?.talks.includes(doc.x) ? data.pro.talks : data.pro?.texts.includes(doc.x) ? data.pro.texts : doc.talk ? data.talks : data.texts.filter(v => ['lit', 'song'].includes(doc.x.g) ? v.g === doc.x.g : !['lit', 'song'].includes(v.g)), i = list.findIndex(v => v.id === doc.id);
     const n = [...list.slice(i + 1), ...list.slice(0, i)].find(v => !done(v.id)); location.hash = n ? 'read-' + n.id : 'read';
   }
   main.addEventListener('change', e => { if (e.target.id === 'rrole' && doc?.lines) { if (doc.playing) { doc.playing = false; halt(); } doc.role = e.target.value; hint(doc.role ? '点“连续朗读”开始。轮到你的台词时，只显示中文。' : ''); } });
@@ -232,13 +287,14 @@ export function makeReader(ctx) {
   return {
     view, open, leave, load, phrase, allPhrases, sayPhrase, suggest, doneCount, state,
     act: {
-      ropen: b => { location.hash = 'read-' + b.dataset.id; }, rtab: b => { state.tab = b.dataset.v; view(); }, rview: view, rretry: () => open(location.hash.slice(6)),
+      ropen: b => { location.hash = 'read-' + b.dataset.id; }, rtab: b => { state.tab = b.dataset.v; if (location.hash !== '#read') location.hash = 'read'; else view(); }, rview: view, rretry: () => open(location.hash.slice(6)),
       rplay: playAll, rline: b => sayOne(+b.dataset.i), rsaid: () => resume?.(true), rkey: () => { if (doc.playing) { doc.playing = false; halt(); } speakLine(doc.lines.length).catch(bad); },
       rfuri: b => { const v = !pref('furi'); setPref('furi', v); document.body.classList.toggle('nofuri', !v); b.setAttribute('aria-pressed', v); },
       rzh: b => { state.zh = !state.zh; $('.reader').classList.toggle('nozh', !state.zh); main.querySelectorAll('.seen').forEach(e => e.classList.remove('seen')); b.setAttribute('aria-pressed', state.zh); },
       rheard: b => { D.put('read', doc.id, [1, 0, 0, Date.now()]); b.disabled = true; b.textContent = '已记为学过'; },
       lgo: () => { const t = $('#ltitle').value.trim() || '未命名', x = $('#ltext').value.trim(); if (!x) { toast('先贴上歌词'); return $('#ltext').focus(); } const all = lyrics().filter(v => v.t !== t); all.unshift({ t, x }); if (!keep(all.slice(0, 50))) toast('这个浏览器不允许保存，离开后要重新贴'); lyricPage(0); },
       lopen: b => lyricPage(+b.dataset.i), ldel: b => { const all = lyrics(), [v] = all.splice(+b.dataset.i, 1); if (v) { keep(all); toast(`已删除《${v.t}》`); } lyricPage(); },
+      zpick, zagain: () => setPage(doc.id), zredo: () => setPage(doc.id, doc.qs.filter(q => !q.o[q.pick][1]).map(q => q.src)), wshow, wsay: b => A.sayLine(doc.id, +b.dataset.i).catch(bad),
       rpick: pick, rnext: next, rnone: () => toast('这个词不在分级词库里，先记住这里的意思就好。'),
       radd: b => { const ids = doc.ids.filter(i => !card(i)); for (const i of ids) { setCard(i, S.learn(Date.now())); addLog([1]); } b.disabled = true; b.textContent = `已加入 ${ids.length} 个，10 分钟后开始复习`; },
       paddall: b => { const n = +b.dataset.n; let k = 0; for (let i = 0; i < 10; i++) if (!card('p' + (n * 10 + i))) { setCard('p' + (n * 10 + i), S.learn(Date.now())); k++; } b.disabled = true; b.textContent = `已加入 ${k} 句，10 分钟后开始复习`; },

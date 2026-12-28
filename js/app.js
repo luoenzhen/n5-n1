@@ -724,7 +724,7 @@ function viewProgress() {
   const l = n => n === 0 ? '' : n < 30 ? 'l1' : n < 100 ? 'l2' : 'l3', days = cal.filter(c => c[1]).length;
   main.innerHTML = `<div class="hero" style="padding-bottom:30px"><div class="wrap"><h1>${wg.length ? `学过 ${w.length.toLocaleString()} 个单词${gs ? `，${gs} 个语法` : ''}` : '进度会记在这里'}</h1><div class="tiles">
     <div><b>${done.toLocaleString()}</b><span>已掌握</span></div><div><b>${streak()}</b><span>连续天数</span></div>${rev ? `<div><b>${Math.round(ok / rev * 100)}%</b><span>近 30 天记得率</span></div>` : ''}<div><b>${Math.round(secs / 60)}</b><span>近 30 天分钟数</span></div>${reader.doneCount() ? `<div><b>${reader.doneCount()}</b><span>读过的课文</span></div>` : ''}</div></div></div>
-  <div class="wrap"><section style="padding-bottom:0"><h2>测试</h2><p class="muted">定级测试帮你找到起点，升级测试检查一级学得怎么样。</p><p style="margin-top:12px"><button class="btn" data-act="goTests">去测试</button></p></section><section class="two"><div><h2>未来两周的复习量</h2>${forecastHTML(14)}</div><div><h2>各级进度</h2>${levelBars()}</div></section>
+  <div class="wrap"><section style="padding-bottom:0"><h2>测试</h2><p class="muted">定级测试帮你找到起点，升级测试检查一级学得怎么样。</p><p style="margin-top:12px"><button class="btn" data-act="goTests">去测试</button> <a class="btn" href="#read-after">N1 之后考什么</a></p></section><section class="two"><div><h2>未来两周的复习量</h2>${forecastHTML(14)}</div><div><h2>各级进度</h2>${levelBars()}</div></section>
   <section class="two" style="padding-top:0"><div><h2>最近 15 周</h2><div class="cal" role="group" aria-label="每日学习量">${cal.map(([k, n]) => `<button class="${l(n)}" tabindex="-1" data-tip="${k}：${n} 个" aria-label="${k}，${n} 个"></button>`).join('')}</div><p class="fine" style="margin-top:10px">颜色越深，当天学习和复习的越多。这段时间共学习 ${days} 天。</p></div>
   <div><h2>最容易忘的</h2><div id="hard">${hard.length ? '' : '<p class="muted">忘记过两次以上的会列在这里。</p>'}</div></div></section></div>`;
   if (hard.length) Promise.all(hard.map(h => isG(h[0]) ? ensureG(h[0]) : ensure(h[0]))).then(() => { const e = $('#hard'); if (e) e.innerHTML = `<ul class="list">${hard.map(h => itemRow(h[0], `忘记 ${h[1][4]} 次`)).join('')}</ul>`; }).catch(() => {});
@@ -753,7 +753,7 @@ function viewPrefs() {
   <p>JLPT 官方不公布词汇表，这里的分级来自学习者整理的词表，仅供参考。</p>
   <p>单词、释义和例句：《【egg rolls】JLPT N1～N5 一万词》（<a href="https://github.com/5mdld/anki-jlpt-decks">egg rolls</a>，<a href="https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans">CC BY-NC 4.0</a>），经 NihonList 整理，本页改了排序和格式。只能用于个人学习，不可商用。</p>
   <p>语法讲解、例句和大部分选择题：<a href="https://github.com/mikechengx/yume-nihongo">yume 愚昧酱日语</a>，Copyright (c) 2026 mikecheng，MIT 许可。本页改了排序，补写了 195 道题，并加了排句子练习。升级测试的阅读、听力和部分词汇语法题也来自这里。语法级别同样是参考。</p>
-  <p>高级词汇（407 个）、高级语法（54 条）和难点（48 个）的讲解、例句和题目为本页编写，声调参考 Open JTalk 词典，个别词可能与你的词典不同。</p>
+  <p>高级词汇（407 个）、高级语法（54 条）、难点（48 个）和“进阶”内容的讲解、例句和题目为本页编写，声调参考 Open JTalk 词典，个别词可能与你的词典不同。</p>
   <p>会话短剧「林雨的东京留学一年」同样来自 yume 愚昧酱日语（MIT）。</p>
   <p>名著和课文选段的原文来自<a href="https://www.aozora.gr.jp/">青空文库</a>的志愿者录入文本，作者的著作权都已到期；古文、和歌、俳句和歌词为公有领域作品。译文、题目、分级短文和常用语为本页编写。</p>
   <p>五十音录音：FUN! JAPAN Learning，经 Kana Sounds 数据集整理（<a href="https://creativecommons.org/licenses/by/4.0/deed.zh-hans">CC BY 4.0</a>），已转码。笔顺：<a href="https://kanjivg.tagaini.net">KanjiVG</a>，Ulrich Apel（<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.zh-hans">CC BY-SA 3.0</a>）。字形对照：OpenCC（Apache 2.0）。汉字读音：KANJIDIC2，EDRDG（<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans">CC BY-SA 4.0</a>），经 kanji-data 整理。</p>

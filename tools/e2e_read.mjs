@@ -49,7 +49,7 @@ if (which === 'text') {
   const all = J('texts'), p = await page(); await p.goto(U + '#read'); await p.click('[data-v=school]'); await p.waitForSelector('text=日本中学'); await shot(p, 'r-school'); await p.click('[data-v=lit]'); await p.waitForFunction(() => document.querySelectorAll('.it.rd').length === 10);
   for (const id of ['s6', 'm2', 'l1', 's9']) { const x = all.find(v => v.id === id); await p.goto(U + '#read-' + id); await p.waitForSelector('.ln'); assert.equal(await p.locator('.ln').count(), x.lines.length); await shot(p, 'r-' + id); await quiz(p, x); }
   const d = await saved(p); assert.equal(Object.keys(d.read).length, 4);
-  await p.goto(U + '#today'); await p.waitForSelector('#tread .it'); assert.equal(await p.locator('#tread .it').count(), 2); await p.goto(U + '#read-zzz'); await p.waitForFunction(() => location.hash === '#read');
+  await p.goto(U + '#today'); await p.waitForSelector('#tread .it'); assert.equal(await p.locator('#tread .it').count(), 3); await p.goto(U + '#read-zzz'); await p.waitForFunction(() => location.hash === '#read');
 }
 if (which === 'phrase') {
   const g = J('phrases'), p = await page({ kanaSkip: true, npd: 0, gpd: 0 }); await p.goto(U + '#read'); await p.click('[data-v=phrase]'); await p.waitForSelector('text=紧急情况'); await p.locator('.it.rd').nth(2).click(); await p.waitForSelector('.phr'); await shot(p, 'r-phrases');
@@ -84,8 +84,8 @@ if (which === 'song') {
   await p.reload(); await p.waitForSelector('[data-act=lopen]'); await p.click('[data-act=lopen]'); await p.waitForSelector('.lyrics p'); await p.click('[data-act=ldel]'); await p.waitForTimeout(80); assert.equal(await p.locator('[data-act=lopen]').count(), 0);
 }
 if (which === 'all') { // every page opens and fits a small phone
-  const ids = [...J('talks'), ...J('texts')].map(x => x.id).concat([...Array(10)].map((_, i) => 'p' + i), J('songs').map((_, i) => 'q' + i), 'lyric'), p = await page({ kanaSkip: true }, { width: 360, height: 640 });
-  await p.goto(U + '#read'); for (const id of ids) { await p.evaluate(h => { location.hash = h; }, 'read-' + id); await p.waitForFunction(h => document.querySelector('.reader .ln, .reader .phr, .reader #rwords, .reader #ltext') && location.hash === '#read-' + h, id); await p.waitForTimeout(30); const w = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (w > 0) errs.push(`${id} overflows ${w}`); if (/undefined|\[object|NaN/.test(await p.textContent('#main'))) errs.push(id + ' shows broken text'); if (await p.evaluate(() => /[一-鿿]\[[ぁ-ゖ]/.test(document.querySelector('#main').innerText))) errs.push(id + ' raw furigana'); }
+  const ids = [...J('talks'), ...J('texts')].map(x => x.id).concat([...Array(10)].map((_, i) => 'p' + i), J('songs').map((_, i) => 'q' + i), 'lyric', 'after', ...['talks', 'texts', 'sets', 'write'].flatMap(k => J('pro')[k].map(x => x.id))), p = await page({ kanaSkip: true }, { width: 360, height: 640 });
+  await p.goto(U + '#read'); for (const id of ids) { await p.evaluate(h => { location.hash = h; }, 'read-' + id); await p.waitForFunction(h => document.querySelector('.reader .ln, .reader .phr, .reader #rwords, .reader #ltext, .reader .exam, .reader .rq, .reader .task') && location.hash === '#read-' + h, id); await p.waitForTimeout(30); const w = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (w > 0) errs.push(`${id} overflows ${w}`); if (/undefined|\[object|NaN/.test(await p.textContent('#main'))) errs.push(id + ' shows broken text'); if (await p.evaluate(() => /[一-鿿]\[[ぁ-ゖ]/.test(document.querySelector('#main').innerText))) errs.push(id + ' raw furigana'); }
   console.log(ids.length, 'pages opened');
 }
 await b.close();

@@ -1,5 +1,5 @@
 """Furigana for sentences written for this project: the front end's reading, corrected by a table; what may need a look is logged."""
-import re,json,collections,os
+import re,json,collections,os,unicodedata
 import pyopenjtalk
 H=os.path.dirname(os.path.abspath(__file__)); D=H+'/../data/'; KJ='一-鿿々〆ヶヵ'
 hira=lambda s:''.join(chr(ord(c)-96) if 'ァ'<=c<='ヶ' else c for c in s); isj=lambda s:bool(re.search('[ぁ-ヺ]',s))
@@ -16,7 +16,9 @@ def align(w,k):
 def segments(s,where=''):
     seg=[];at=0
     for x in pyopenjtalk.run_frontend(s):
-        t=s[at:at+len(x['string'])]; at+=len(t); seg+=(align(t,x['read'].replace('’','')) if re.search(f'[{KJ}]',t) else [(t,None)]) or [(t,'?')]
+        t=s[at:at+len(x['string'])]; at+=len(t)
+        if unicodedata.normalize('NFKC',t)!=unicodedata.normalize('NFKC',x['string']): raise SystemExit('the analyser rewrote part of: '+s) # digits, for one: write them in kanji
+        seg+=(align(t,x['read'].replace('’','')) if re.search(f'[{KJ}]',t) else [(t,None)]) or [(t,'?')]
     if ''.join(a for a,_ in seg)!=s: raise SystemExit('cannot follow '+s)
     for a,b in sorted(FIX.items(),key=lambda x:len(x[0])):
         i=s.find(a)
