@@ -92,7 +92,7 @@ async function lessons() {
     const p = await page(ids.map((id, i) => [id, [st[i], now - 100 + i, now - 9e5, 2, 0, 1]]), { kanaSkip: true, npd: 0, gpd: 0, mode });
     await go(p, 'today'); await p.locator('[data-act=start]').tap();
     for (let i = 0; i < ids.length; i++) {
-      await p.waitForSelector('.opt,#pool,#answer,[data-act=reveal]'); await look(p, `${mode}-${ids[i]}`);
+      await p.waitForSelector('.opt:not(:disabled),#pool,#answer,[data-act=reveal]'); await look(p, `${mode}-${ids[i]}`);
       if (await p.$('#answer')) { await p.fill('#answer', 'ka'); await p.locator('.go').tap(); } else if (await p.$('#pool')) { for (let n; (n = await p.locator('#pool button.tile').count());) await p.locator('#pool button.tile').first().tap(); await look(p, `${mode}-${ids[i]}-filled`); await p.locator('#ok').tap(); }
       else if (await p.$('[data-act=reveal]')) await p.locator('[data-act=reveal]').tap(); else await p.locator('.opt').first().tap();
       await p.waitForSelector('.act [data-act=rate]'); await look(p, `${mode}-${ids[i]}-answer`); await p.locator('.act [data-act=rate]').first().tap(); await p.waitForTimeout(80);

@@ -293,6 +293,8 @@ function begin(mode, list) {
   A.unlock();
   s = { mode, list, group: null, q: null, done: 0, rev: 0, ok: 0, fresh: 0, extra: 0, extraG: 0, hist: [], early: new Set(mode === 'early' ? plan().soon.map(x => x[0]) : []), t: now() };
   document.body.classList.add('study'); enter(); scrollTo(0, 0); next();
+  // fetch every level that today's reviews need now, so there is no pause between questions
+  for (const id of list || dueIds()) (typeof id === 'number' ? loadLevel(levelOf(id)) : isG(id) ? loadGram(gLevelOf(gn(id))) : loadStrokes()).catch(() => {});
 }
 let cameFrom = 'today';
 const enter = () => { if (location.hash !== '#lesson') { cameFrom = here(); location.hash = 'lesson'; } };
