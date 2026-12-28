@@ -82,6 +82,8 @@ async function pages() {
   await go(p, 'words'); await p.locator('.it').nth(3).tap(); await p.waitForSelector('dialog[open]'); await look(p, 'word-detail'); await p.locator('[data-act=shut]').tap();
   await go(p, 'grammar'); await p.locator('.it').nth(5).tap(); await p.waitForSelector('dialog[open]'); await look(p, 'grammar-detail'); await p.locator('[data-act=shut]').tap();
   await go(p, 'kana'); await p.waitForSelector('.draw .s'); await look(p, 'kana');
+  for (const t of ['talk', 'phrase', 'school', 'lit']) { await p.goto(U + '#read'); await p.locator(`[data-v=${t}]`).tap(); await p.waitForSelector('.it.rd'); await look(p, 'read-' + t); }
+  for (const id of ['e6', 'r3', 's6', 'm3', 'l6', 'p8']) { await p.goto(U + '#read-' + id); await p.waitForSelector('.ln,.phr'); if (id === 'e6') await p.waitForSelector('#rwords .it'); await look(p, 'read-' + id); await p.evaluate(() => scrollTo(0, document.body.scrollHeight * .7)); await look(p, 'read-' + id + '-end'); }
 }
 async function lessons() {
   const k = await page(); await go(k, 'today'); await k.locator('[data-act=start]').tap(); await k.waitForSelector('.sign .draw'); await look(k, 'kana-lesson');

@@ -39,7 +39,7 @@ async function play(name, from, size) {
     if (t !== ticket) return;
     buf = await stretch(ctx, raw, opts.speed); last = { key, buf };
   }
-  if (t !== ticket) return;
+  if (t !== ticket) return false;
   try { node?.stop(); } catch { /* already ended */ }
   synth?.cancel();
   node = ctx.createBufferSource();
@@ -47,6 +47,8 @@ async function play(name, from, size) {
   for (let i = 0; i < x.length; i += 3) peak = Math.max(peak, Math.abs(x[i]));
   gain.gain.value = Math.min(4, 0.8 / (peak || 1)); // the kana recordings are much quieter than the words
   node.buffer = buf; node.connect(gain).connect(ctx.destination); node.start();
+  const me = node; ended = new Promise(r => { me.onended = () => r(t === ticket); });
+  return true;
 }
 function speak(text) {
   if (!voice) return;
@@ -58,6 +60,8 @@ function speak(text) {
 }
 export const sayText = speak;
 export const playPart = play;
+let ended = Promise.resolve(false);
+export const playThrough = async (...clip) => (await play(...clip)) && ended; // resolves when the clip is over: true, or false if it was cut off
 export function stop() { ++ticket; synth?.cancel(); try { node?.stop(); } catch { /* already ended */ } }
 export async function sayWord(id, kana) {
   if (opts.device && voice) return speak(kana.replace(/〜/g, ''));

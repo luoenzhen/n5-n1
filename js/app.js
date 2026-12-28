@@ -5,6 +5,7 @@ import * as D from './store.js';
 import { FALSE_FRIENDS } from './notes.js';
 import { READINGS } from './readings.js';
 import { makeExam } from './exam.js';
+import { makeReader } from './reader.js';
 
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -31,6 +32,7 @@ const hasKanji = w => /[一-鿿々]/.test(w), hasKata = w => /[ァ-ヺ]/.test(w)
 
 /* ---------- grammar ---------- ids are "g12" */
 const gram = [], gLoading = {}, GSTART = [0, 140, 295, 460, 586, 755];
+const isP = id => typeof id === 'string' && /^p\d/.test(id); // everyday phrases are "p12"
 const isG = id => typeof id === 'string' && /^g\d/.test(id), gn = id => +id.slice(1);
 const gLevelOf = n => GSTART.findIndex((x, i) => n >= x && n < GSTART[i + 1]);
 function loadGram(i) {
@@ -51,13 +53,13 @@ const PREF = { npd: 20, kpd: 15, gpd: 'auto', level: 0, mode: 'auto', furi: true
 const pref = k => D.get('prefs', k)?.[0] ?? PREF[k];
 const setPref = (k, v) => D.put('prefs', k, [v, now()]);
 const alive = r => !!r && r[r.length - 1] >= pref('resetAt');
-const docOf = id => typeof id === 'number' ? 's' + Math.floor(id / 100) : isG(id) ? 'g' + Math.floor(gn(id) / 100) : 'kana';
+const docOf = id => typeof id === 'number' ? 's' + Math.floor(id / 100) : isG(id) ? 'g' + Math.floor(gn(id) / 100) : isP(id) ? 'phr' : 'kana';
 const card = id => { const c = D.get(docOf(id), id); return alive(c) && c[0] >= 0 ? c : null; };
 const setCard = (id, c) => D.put(docOf(id), id, c);
 const blank = () => [-1, 0, 0, 0, 0, now()];
 function cards() {
   const out = [];
-  for (const d of D.docIds()) if (d === 'kana' || /^[sg]\d+$/.test(d)) {
+  for (const d of D.docIds()) if (d === 'kana' || d === 'phr' || /^[sg]\d+$/.test(d)) {
     const all = D.all(d);
     for (const k in all) if (alive(all[k]) && all[k][0] >= 0) out.push([d[0] === 's' ? +k : k, all[k]]);
   }
@@ -183,7 +185,8 @@ function gramMore(g) {
   return `<div class="more gram"><p class="note"><b>接续</b><br>${rich(g.c)}</p><p class="note">${rich(g.d)}</p><ul class="ex">${ex}</ul>
     ${g.note ? `<p class="note"><b>注意</b><br>${rich(g.note)}</p>` : ''}${g.cmp ? `<p class="note"><b>对比</b><br>${rich(g.cmp)}</p>` : ''}</div>`;
 }
-const cardOf = (id, c) => typeof id === 'number' ? wordCard(word[id], c) + wordMore(word[id]) : isG(id) ? gramCard(gram[gn(id)], c) + gramMore(gram[gn(id)]) : kanaCard(id, c, true);
+const cardOf = (id, c) => typeof id === 'number' ? wordCard(word[id], c) + wordMore(word[id]) : isG(id) ? gramCard(gram[gn(id)], c) + gramMore(gram[gn(id)]) : isP(id) ? phraseCard(reader.phrase(id), c) : kanaCard(id, c, true);
+const phraseCard = (p, c) => `<div class="sign"><div class="face"><div class="pos" style="margin-top:2px">${esc(p.scene)}</div><p class="sent" lang="ja" style="padding-top:6px">${rubyG(p.ja)}</p><div class="mean" style="margin-top:4px">${esc(p.zh)}</div><div style="margin-top:10px">${playBtn()}</div></div>${band(c)}</div><p class="note" style="margin-top:10px">${rich(p.note)}</p>`;
 const sayEx = (n, i) => A.saySentence(n, i, bare(gram[n].ex[i][0]));
 function drawKana(k) {
   const cs = [...k];
@@ -204,7 +207,7 @@ function kanaCard(k, c, full) {
     <div class="pos">${K.isKatakana(k) ? '片假名' : '平假名'}${o ? `，来自汉字「${o}」` : ''}</div>
     ${full ? `<div class="row" style="justify-content:center;margin-top:12px">${playBtn()}<button class="btn small" data-act="redraw">再看笔顺</button></div>` : ''}</div>${band(c)}</div>`;
 }
-const say = id => (typeof id === 'number' ? ensure(id).then(w => A.sayWord(id, w.k)) : isG(id) ? ensureG(id).then(g => sayEx(g.n, s?.q?.exi || 0)) : A.sayKana(K.fileOf(id))).catch(() => toast('发音没有加载出来，请检查网络。'));
+const say = id => (typeof id === 'number' ? ensure(id).then(w => A.sayWord(id, w.k)) : isG(id) ? ensureG(id).then(g => sayEx(g.n, s?.q?.exi || 0)) : isP(id) ? reader.sayPhrase(id) : A.sayKana(K.fileOf(id))).catch(() => toast('发音没有加载出来，请检查网络。'));
 let toastT = 0;
 function toast(s) { const t = $('#toast'); t.textContent = s; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200); }
 
@@ -282,8 +285,10 @@ function viewToday() {
     <figure class="curve"><svg id="curve" role="img" aria-label="遗忘曲线：按时复习能让记忆保持在九成左右，不复习一天后只剩约三分之一"></svg></figure></div></div>
   <div class="strip"><div class="wrap stops" aria-label="各复习间隔上的数量">${stop.map((n, i) => `<div><b>${n}</b>${S.LABEL[i]}</div>`).join('')}</div></div>
   <div class="wrap"><section class="two"><div><h2>未来七天的复习量</h2>${forecastHTML(7)}</div><div><h2>各级进度</h2>${levelBars()}</div></section>
-  <p class="fine" style="padding-bottom:36px">上图横轴按复习次序排列，每站之间是下一次复习的间隔；站点上的数字是你现在停在那里的假名、单词和语法数。虚线是艾宾浩斯 1885 年的实测数据，实线是估算。</p></div>`;
+  <section style="padding-top:0" id="tread" hidden><h2>今天读点什么</h2><ul class="list"></ul></section>
+  <p class="fine" style="padding-bottom:36px">上图横轴按复习次序排列，每站之间是下一次复习的间隔；站点上的数字是你现在停在那里的假名、单词、语法和常用语数。虚线是艾宾浩斯 1885 年的实测数据，实线是估算。</p></div>`;
   curveRO.disconnect(); curveRO.observe($('#curve')); drawCurve();
+  if (!fresh || pref('kanaSkip')) reader.suggest().then(h => { const e = $('#tread'); if (e && h) { e.querySelector('ul').innerHTML = h; e.hidden = false; } }).catch(() => {});
 }
 
 /* ---------- study session ---------- */
@@ -294,7 +299,7 @@ function begin(mode, list) {
   s = { mode, list, group: null, q: null, done: 0, rev: 0, ok: 0, fresh: 0, extra: 0, extraG: 0, hist: [], early: new Set(mode === 'early' ? plan().soon.map(x => x[0]) : []), t: now() };
   document.body.classList.add('study'); enter(); scrollTo(0, 0); next();
   // fetch every level that today's reviews need now, so there is no pause between questions
-  for (const id of list || dueIds()) (typeof id === 'number' ? loadLevel(levelOf(id)) : isG(id) ? loadGram(gLevelOf(gn(id))) : loadStrokes()).catch(() => {});
+  for (const id of list || dueIds()) (typeof id === 'number' ? loadLevel(levelOf(id)) : isG(id) ? loadGram(gLevelOf(gn(id))) : isP(id) ? reader.load('phrases') : loadStrokes()).catch(() => {});
 }
 let cameFrom = 'today';
 const enter = () => { if (location.hash !== '#lesson') { cameFrom = here(); location.hash = 'lesson'; } };
@@ -400,6 +405,7 @@ function pickType(id, c, where) {
 }
 async function ask(id, where) {
   if (isG(id)) return askGram(id, where);
+  if (isP(id)) return askPhrase(id, where);
   const num = typeof id === 'number'; if (num) { await during(ensure(id)); A.preload(id); } else await during(loadStrokes());
   const c = card(id), type = pickType(id, c, where), q = s.q = { id, where, type, kind: 'ask' }; s.t = now();
   const w = num ? word[id] : null;
@@ -435,6 +441,19 @@ async function ask(id, where) {
   }
   frame(`<p class="hint">${where === 'check' ? '马上确认一下：' : ''}${hint}</p>${body}<div class="opts">${q.opts.map((o, i) => `<button class="opt" data-act="opt" data-i="${i}"${ja ? ' lang="ja"' : ''}>${esc(o[0])}</button>`).join('')}</div>`, '<p class="fine keys">按 1 到 4 选择</p>');
   if (type === 'hear' || type === 'kHear') say(id);
+}
+/* everyday phrases */
+async function askPhrase(id, where) {
+  await during(reader.load('phrases'));
+  const p = reader.phrase(id), c = card(id), m = pref('mode'), all = reader.allPhrases(), at = c ? c[0] + c[4] : Math.floor(Math.random() * 3);
+  const type = m === 'flip' ? 'flip' : ['use', 'hear', 'mean'][at % 3], q = s.q = { id, where, type, kind: 'ask' }; s.t = now();
+  const near = shuffle(all.filter(x => x.id !== id && x.scene === p.scene)), far = shuffle(all.filter(x => x.scene !== p.scene)), rest = [...near.slice(0, 2), ...far].slice(0, 3);
+  const face = inner => `<div class="sign"><div class="face">${inner}</div>${band(c)}</div>`, ja = type === 'use';
+  if (type === 'flip') return frame(`<p class="hint">想一想意思</p>${face(`<p class="sent" lang="ja">${rubyG(p.ja)}</p>`)}`, '<button class="btn main" data-act="reveal">看答案</button>');
+  q.opts = shuffle([p, ...rest].map(x => [ja ? x.ja : x.zh, x === p ? 1 : 0, ja ? x.zh : bare(x.ja)]));
+  const [hint, body] = ja ? [`${p.scene}：用日语怎么说？`, `<div class="ask" style="font-size:24px">${esc(p.zh)}</div>`] : type === 'hear' ? ['听到的是什么意思？', playBtn(true)] : ['是什么意思？', `<p class="sent" lang="ja">${rubyG(p.ja)}</p>`];
+  frame(`<p class="hint">${hint}</p>${face(body)}<div class="opts one">${q.opts.map((o, i) => `<button class="opt${ja ? '' : ' zh'}" data-act="opt" data-i="${i}"${ja ? ' lang="ja"' : ''}>${ja ? rubyG(o[0]) : esc(o[0])}</button>`).join('')}</div>`, '<p class="fine keys">按 1 到 4 选择</p>');
+  if (type === 'hear') say(id);
 }
 /* grammar questions */
 const GTYPES = ['mean', 'order', 'cloze', 'rev', 'order', 'cloze', 'mean', 'order', 'cloze'];
@@ -509,7 +528,7 @@ function resolve(ok, extra = '', typo = false) {
     if (ok) { learnIt(q.id); if (pref('auto') && !q.silent) say(q.id); if (q.why) $('.stage').insertAdjacentHTML('beforeend', `<p class="note" style="margin-top:14px">${rich(q.why)}</p>`); $('.act').innerHTML = '<p class="verdict good">对了，10 分钟后再确认一次</p><button class="btn main" data-act="next">继续</button>'; return; }
     s.group.check.push(q.id);
   } else if (q.where === 'free') { s.done++; s.rev++; if (ok) s.ok++; }
-  const wrongInfo = !ok && q.opts ? q.opts.filter(o => o[2]).map(o => `${esc(o[2])} ${esc(o[0])}`).join('；') : '';
+  const wrongInfo = !ok && q.opts ? q.opts.filter(o => o[2]).map(o => `${esc(o[2])} ${esc(bare(o[0]))}`).join('；') : '';
   const top = $('.stage'), st = c ? c[0] : 0, n = g => S.nextStage(st, g);
   const filled = q.full ? `<div class="filled"><p class="sent" lang="ja">${rubyG(q.full[0]).replace('\u0001', '<mark>').replace('\u0002', '</mark>')}</p><p class="muted">${rich(q.full[1])}</p>${q.why ? `<p style="margin-top:8px">${rich(q.why)}</p>` : ''}</div>` : q.parts ? `<div class="filled"><p class="sent" lang="ja">${rubyG(q.parts.join(''))}</p><p class="muted">${rich(gram[gn(q.id)].ex[q.exi][1])}</p></div>` : '';
   const claim = typo && q.where === 'review' ? `<p class="hint"><button class="link" data-act="rate" data-g="ok">${typo}</button></p>` : '';
@@ -636,7 +655,7 @@ function viewProgress() {
   const hard = wg.filter(x => x[1][4] > 1).sort((a, b) => b[1][4] - a[1][4]).slice(0, 8);
   const l = n => n === 0 ? '' : n < 30 ? 'l1' : n < 100 ? 'l2' : 'l3', days = cal.filter(c => c[1]).length;
   main.innerHTML = `<div class="hero" style="padding-bottom:30px"><div class="wrap"><h1>${wg.length ? `学过 ${w.length.toLocaleString()} 个单词${gs ? `，${gs} 个语法` : ''}` : '进度会记在这里'}</h1><div class="tiles">
-    <div><b>${done.toLocaleString()}</b><span>已掌握</span></div><div><b>${streak()}</b><span>连续天数</span></div>${rev ? `<div><b>${Math.round(ok / rev * 100)}%</b><span>近 30 天记得率</span></div>` : ''}<div><b>${Math.round(secs / 60)}</b><span>近 30 天分钟数</span></div></div></div></div>
+    <div><b>${done.toLocaleString()}</b><span>已掌握</span></div><div><b>${streak()}</b><span>连续天数</span></div>${rev ? `<div><b>${Math.round(ok / rev * 100)}%</b><span>近 30 天记得率</span></div>` : ''}<div><b>${Math.round(secs / 60)}</b><span>近 30 天分钟数</span></div>${reader.doneCount() ? `<div><b>${reader.doneCount()}</b><span>读过的课文</span></div>` : ''}</div></div></div>
   <div class="wrap"><section style="padding-bottom:0"><h2>测试</h2><p class="muted">定级测试帮你找到起点，升级测试检查一级学得怎么样。</p><p style="margin-top:12px"><button class="btn" data-act="goTests">去测试</button></p></section><section class="two"><div><h2>未来两周的复习量</h2>${forecastHTML(14)}</div><div><h2>各级进度</h2>${levelBars()}</div></section>
   <section class="two" style="padding-top:0"><div><h2>最近 15 周</h2><div class="cal" role="group" aria-label="每日学习量">${cal.map(([k, n]) => `<button class="${l(n)}" tabindex="-1" data-tip="${k}：${n} 个" aria-label="${k}，${n} 个"></button>`).join('')}</div><p class="fine" style="margin-top:10px">颜色越深，当天学习和复习的越多。这段时间共学习 ${days} 天。</p></div>
   <div><h2>最容易忘的</h2><div id="hard">${hard.length ? '' : '<p class="muted">忘记过两次以上的会列在这里。</p>'}</div></div></section></div>`;
@@ -666,6 +685,8 @@ function viewPrefs() {
   <p>JLPT 官方不公布词汇表，这里的分级来自学习者整理的词表，仅供参考。</p>
   <p>单词、释义和例句：《【egg rolls】JLPT N1～N5 一万词》（<a href="https://github.com/5mdld/anki-jlpt-decks">egg rolls</a>，<a href="https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans">CC BY-NC 4.0</a>），经 NihonList 整理，本页改了排序和格式。只能用于个人学习，不可商用。</p>
   <p>语法讲解、例句和大部分选择题：<a href="https://github.com/mikechengx/yume-nihongo">yume 愚昧酱日语</a>，Copyright (c) 2026 mikecheng，MIT 许可。本页改了排序，补写了 195 道题，并加了排句子练习。升级测试的阅读、听力和部分词汇语法题也来自这里。语法级别同样是参考。</p>
+  <p>会话短剧「林雨的东京留学一年」同样来自 yume 愚昧酱日语（MIT）。</p>
+  <p>名著和课文选段的原文来自<a href="https://www.aozora.gr.jp/">青空文库</a>的志愿者录入文本，作者的著作权都已到期；古文、和歌、俳句和歌词为公有领域作品。译文、题目、分级短文和常用语为本页编写。</p>
   <p>五十音录音：FUN! JAPAN Learning，经 Kana Sounds 数据集整理（<a href="https://creativecommons.org/licenses/by/4.0/deed.zh-hans">CC BY 4.0</a>），已转码。笔顺：<a href="https://kanjivg.tagaini.net">KanjiVG</a>，Ulrich Apel（<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.zh-hans">CC BY-SA 3.0</a>）。字形对照：OpenCC（Apache 2.0）。汉字读音：KANJIDIC2，EDRDG（<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans">CC BY-SA 4.0</a>），经 kanji-data 整理。</p>
   <p>单词和语法例句的发音由 Open JTalk 合成，声音为 HTS Voice “Mei”，名古屋工业大学 MMDAgent 项目（<a href="https://creativecommons.org/licenses/by/3.0/deed.zh-hans">CC BY 3.0</a>）。</p>
   <details><summary>MIT 许可全文</summary><p lang="en">Copyright (c) 2026 mikecheng (yume-nihongo); Copyright (c) 2019 David Gouveia (kanji-data). Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></details></section></div>`;
@@ -734,19 +755,21 @@ document.addEventListener('pointerover', showTip); document.addEventListener('fo
 /* ---------- routing and start ---------- */
 const exam = makeExam({ $, main, esc, rubyG, rich, bare, word, gram, loadLevel, loadGram, card, setCard, pref, setPref, alive, readingSet, others, hasKanji, LEVELS, START, GSTART, shuffle, toast, route: () => exit(), enter: () => enter(), ICON });
 Object.assign(act, exam.act, { goTests: () => { location.hash = 'tests'; } });
+const reader = makeReader({ $, main, esc, rubyG, rich, bare, word, ensure, card, setCard, addLog, setPref, pref, alive, shuffle, toast, LEVELS, ICON, begin, posText });
+Object.assign(act, reader.act);
 const busy = () => !!s || exam.active();
-const VIEWS = { tests: exam.view, today: viewToday, kana: viewKana, words: viewWords, grammar: viewWords, progress: viewProgress, prefs: viewPrefs };
-const here = () => VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'today';
+const VIEWS = { read: reader.view, tests: exam.view, today: viewToday, kana: viewKana, words: viewWords, grammar: viewWords, progress: viewProgress, prefs: viewPrefs };
+const here = () => { const h = location.hash.slice(1); return VIEWS[h] || /^read-\w+$/.test(h) ? h : 'today'; };
 function route() {
   if (location.hash === '#lesson') history.replaceState(null, '', '#' + cameFrom);
   if (s) { s = null; clearInterval(waitT); document.body.classList.remove('study'); }
-  exam.close();
+  exam.close(); reader.leave();
   if ($('#dlg').open) $('#dlg').close();
   tip.hidden = true;
-  document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + (here() === 'tests' ? 'progress' : here()) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  VIEWS[here()]();
+  document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + (here() === 'tests' ? 'progress' : here().replace(/-.*/, '')) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  const h = here(); if (h.startsWith('read-')) reader.open(h.slice(5)); else VIEWS[h]();
 }
-function refresh() { if (busy()) return; const v = here(); if (v === 'words' || v === 'grammar') listWords(); else if (v !== 'prefs') { const y = scrollY; VIEWS[v](); scrollTo(0, y); } }
+function refresh() { if (busy()) return; const v = here(); if (v.startsWith('read-')) return; if (v === 'words' || v === 'grammar') listWords(); else if (v !== 'prefs') { const y = scrollY; VIEWS[v](); scrollTo(0, y); } }
 addEventListener('hashchange', () => { if (location.hash === '#lesson' && busy()) return; route(); scrollTo(0, 0); });
 addEventListener('voice', () => { if (here() === 'prefs' && !busy() && !$('#restore')?.value) viewPrefs(); });
 D.onChange(why => {
