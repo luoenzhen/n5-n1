@@ -7,6 +7,13 @@ H=os.path.dirname(os.path.abspath(__file__)); D=H+'/../'; sys.path.insert(0,H)
 F,M,F2,F3,M2,M3=16,11,2,8,21,52      # sora, takehiro, metan, tsumugi, mesuo, akashi
 O=json.load
 def rows(p): return [r for l in '54321' for r in O(open(f'{D}data/{p}{l}.json'))]
+SPOKEN={ # lines the front end gets wrong however they are spelled: the exact sounds, by the start of the text
+ '人はいさ':"ヒトワ'/イ'サ、ココロ'モ/シラ'ズ、フル'サトワ、ハナ'ゾ/ムカシノ'、カ'ニ/ニオイケ'ル",
+ '烏の寝どころへ':"カ'ラスノ、ネドコロエ'/イ_クトテ'、ミツヨツ'、_フタツミツ'ナド、トビイソグ'サエ、ア'ワレナリ",
+ 'すみません。代わりに入れる人':"スミマセ'ン、カワリニ'/ハイレ'ル/ヒトガ'/イル'カ/ド'オカ、ホカノ'/_ヒトニ'/キイテ'/ミマ'_ス",
+ 'それから、次の週の日曜日は、一日入れます':"ソレカラ'、ツギ'ノ/シュ'ウノ/ニチヨ'オビワ、イチニチ'/ハイレマ'_ス"}
+def spoken(text):
+    t=re.sub(r'\[[^\]]*\]|　','',text); return next((v for k,v in SPOKEN.items() if t.startswith(k)),None)
 def packs():
     """name -> [(kind, text, extra, voice)]"""
     W=rows('n'); G=rows('g'); out={}
@@ -20,9 +27,9 @@ def packs():
         elif l[0] not in '#?\n': say[cur].append(f[2] if len(f)>2 else '')
     for t in O(open(D+'data/texts.json')):
         v=M if t['g']=='lit' or t['id'] in('m3','m5','m7','m9','s9','r2') else F
-        out['rd-'+t['id']]=[('say' if s else 'sent',s or l[0],None,v) for l,s in zip(t['lines'],say[t['id']])]
+        out['rd-'+t['id']]=[('kana',spoken(l[0]),None,v) if spoken(l[0]) else ('say' if s else 'sent',s or l[0],None,v) for l,s in zip(t['lines'],say[t['id']])]
     cast={'L':F2,'K':M,'S':F,'O':M2,'T':F3,'E':M3}
-    for e in O(open(D+'data/talks.json')): out['rd-'+e['id']]=[('sent',l[1],None,cast[l[0]]) for l in e['lines']]+[('sent',e['key']['ja'],None,F2)]
+    for e in O(open(D+'data/talks.json')): out['rd-'+e['id']]=[('kana',spoken(l[1]),None,cast[l[0]]) if spoken(l[1]) else ('sent',l[1],None,cast[l[0]]) for l in e['lines']]+[('sent',e['key']['ja'],None,F2)]
     for i,g in enumerate(O(open(D+'data/phrases.json'))): out[f'rd-p{i}']=[('sent',f[0],None,(F,M)[k%2]) for k,f in enumerate(g['items'])]
     for l in '54321': out['t'+l]=[('script',q[3],None,None) for q in O(open(f'{D}data/t{l}.json'))['fixed']['listening']]
     return out
@@ -58,6 +65,10 @@ def kana_of(ms,acc): # AquesTalk-style notation: ' after the accented mora, _ be
     s=''.join(('_' if d and k[-1:] not in 'ッンアイウエオ' else '')+k+("'" if i==acc-1 else '') for i,(k,d) in enumerate(ms)); return s if acc else s+"'"
 def from_features(f):
     """accent phrases as decided by the text front end"""
+    for a,b in zip(f,f[1:]):
+        if a['pron']=='ジュー' and b['pron']=='プン': a['pron']='ジュッ' # 10 minutes
+    for x in f:
+        if x['pos']!='動詞' and re.fullmatch('[ぁ-ゖ]+',x['string']) and re.search('[オコソトノホモヨロゴゾドボポョ]ウ$',x['pron']): x['pron']=x['pron'][:-1]+'ー'
     ms=morae(''.join(x['pron'] for x in f)); lab=pyopenjtalk.make_label(f); out='';k=0;i=0;pause=False
     while i<len(lab):
         ph=re.search(r'-(.+?)\+',lab[i])[1]
@@ -73,10 +84,12 @@ def from_features(f):
         pause=False; out+=kana_of(part,a)+('？' if q else '')
     assert k==len(ms),(k,len(ms)); return out
 import build_audio as BA
+SAY={int(k):v['say'] for k,v in O(open(H+'/word_fixes.json')).items() if 'say' in v} # words said as two groups
 def word_kana(r):
+    if r[0] in SAY: return SAY[r[0]]
     w=re.sub('〜','',r[1]); k=BA.kata(re.sub('〜','',r[2])); acc=r[4]; n=pyopenjtalk.run_frontend(w); read=''.join(x['read'] for x in n if x['pos']!='記号')
-    ok=read.replace('ヲ','オ')==k.replace('ヲ','オ'); m=re.match('[⓪①②③④⑤⑥⑦⑧⑨⑩]',acc); a='⓪①②③④⑤⑥⑦⑧⑨⑩'.index(m[0]) if m else None
-    if ok and (a is None or '-' in acc or 'ヲ' in k or BA.mora(k)>9): return from_features(n)
+    ok=read.replace('ヲ','オ')==k.replace('ヲ','オ') and not (n[0]['pos']=='助詞' and n[0]['string'] in('は','へ') and len(n)>1); m=re.match('[⓪①②③④⑤⑥⑦⑧⑨⑩]',acc); a='⓪①②③④⑤⑥⑦⑧⑨⑩'.index(m[0]) if m else None
+    if ok and (a is None or re.search('[-+]',acc.split(',')[0]) or 'ヲ' in k or BA.mora(k)>9): return from_features(n)
     ms=morae(''.join(x['pron'] for x in n if x['pos']!='記号') if ok else BA.heur(k,'動1' in r[5])); return kana_of(ms,min(a or 0,len(ms)))
 READ=O(open(H+'/test_readings.json'))
 from voicevox_core.blocking import Onnxruntime,OpenJtalk,Synthesizer,VoiceModelFile
@@ -94,6 +107,7 @@ def mp3(x):
 def clip(it):
     kind,t,_,v=it
     if kind=='word': return mp3(level(speak(word_kana(t),v,.8,1.12)))
+    if kind=='kana': return mp3(level(speak(t,v,.86)))
     if kind=='say': return mp3(level(speak(from_features(pyopenjtalk.run_frontend(t)),v,.85)))
     if kind=='sent':
         f=prepare(re.sub(r'……|――','、',t).replace('Wi-Fi','ワイファイ')); return mp3(level(speak(from_features(f),v,.87))) if f else b''
@@ -103,7 +117,17 @@ def clip(it):
         for a,b in READ.items(): u=u.replace(a,b)
         x=level(speak(from_features(pyopenjtalk.run_frontend(u)),{'男':M,'女':F2,'':F}[who],.92)); parts+=[x,np.zeros(24000*45//100)]
     return mp3(np.concatenate(parts[:-1]))
-if __name__=='__main__':
+def patch(pairs): # replace single clips inside finished packs: [(pack, index)]
+    P=packs(); todo={}
+    for n,i in pairs: todo.setdefault(n,[]).append(i)
+    for n,ix in todo.items():
+        L=O(open(f'{H}/vlen/{n}.json')); b=open(f'{D}audio/v/{n}.mp3','rb').read(); c=[];at=0
+        for v in L: c.append(b[at:at+v]); at+=v
+        for i in ix: c[i]=clip(P[n][i])
+        open(f'{D}audio/v/{n}.mp3','wb').write(b''.join(c)); json.dump([len(x) for x in c],open(f'{H}/vlen/{n}.json','w')); print(n,ix,flush=True)
+if __name__=='__main__' and sys.argv[2]=='patch':
+    patch([(a.split(':')[0],int(a.split(':')[1])) for a in sys.argv[3:]])
+elif __name__=='__main__':
     P=packs(); names=[l.strip() for l in open(sys.argv[2]) if l.strip()]; part,parts=int(sys.argv[3]),int(sys.argv[4]); os.makedirs(H+'/vlen',exist_ok=True); os.makedirs(D+'audio/v',exist_ok=True)
     for n in names[part::parts]:
         if os.path.exists(f'{H}/vlen/{n}.json'): continue

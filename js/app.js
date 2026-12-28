@@ -243,7 +243,7 @@ function kanaCard(k, c, full) {
     <div class="pos">${K.isKatakana(k) ? '片假名' : '平假名'}${o ? `，来自汉字「${o}」` : ''}</div>
     ${full ? `<div class="row" style="justify-content:center;margin-top:12px">${playBtn()}<button class="btn small" data-act="redraw">再看笔顺</button></div>` : ''}</div>${band(c)}</div>`;
 }
-const say = id => (typeof id === 'number' ? ensure(id).then(w => A.sayWord(id, w.k)) : isG(id) ? ensureG(id).then(g => sayEx(g.n, s?.q?.exi || 0)) : isP(id) ? reader.sayPhrase(id) : A.sayKana(K.fileOf(id))).catch(() => toast('发音没有加载出来，请检查网络。'));
+const say = (id, still = A.cue()) => (typeof id === 'number' ? ensure(id).then(w => still() && A.sayWord(id, w.k)) : isG(id) ? ensureG(id).then(g => still() && sayEx(g.n, s?.q?.exi || 0)) : isP(id) ? reader.sayPhrase(id) : A.sayKana(K.fileOf(id))).catch(() => toast('发音没有加载出来，请检查网络。'));
 let toastT = 0;
 function toast(s) { const t = $('#toast'); t.textContent = s; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200); }
 
@@ -345,7 +345,7 @@ let waitT = 0;
 async function next() {
   const me = s;
   if (!me || me.stepping) return;
-  clearInterval(waitT); me.stepping = true;
+  clearInterval(waitT); me.stepping = true; A.drop();
   try { await step(); } catch (e) {
     me.stepping = false;
     if (s !== me) return; // the lesson was left while this was loading
@@ -758,12 +758,12 @@ const act = {
   kset: b => { kv.kata = b.dataset.v === '1'; kv.sel = kv.kata ? K.toKata(kv.sel) : K.toHira(kv.sel); viewKana(true); },
   kfree: b => begin('free', shuffle(K.groupKana(b.dataset.g, kv.kata)).slice(0, 25)),
   wlv: b => { cur().lv = +b.dataset.v; cur().n = 60; viewWords(); }, wf: b => { cur().f = b.dataset.v; cur().n = 60; viewWords(); }, wmore: () => { cur().n += 60; listWords(); }, wretry: () => listWords(),
-  wfree: () => begin('free', shuffle([...hits]).slice(0, 20)), open: b => openWord(isG(b.dataset.id) ? b.dataset.id : +b.dataset.id),
+  wfree: () => begin('free', shuffle([...hits]).slice(0, 20)), open: b => openWord(isG(b.dataset.id) ? b.dataset.id : +b.dataset.id).catch(() => toast('没有加载出来，请检查网络。')),
   shut: () => $('#dlg').close(), tone: b => showTone(+b.dataset.id), tshut: () => $('#tone').close(),
   tsay: b => A.sayWord(+b.dataset.id, b.dataset.k).catch(() => toast('发音没有加载出来，请检查网络。')),
   known: () => { const c = card(openId) || [0, 0, 0, 0, 0, 0]; setCard(openId, [S.DONE, 0, Math.floor(now() / 1000), c[3], c[4], now()]); $('#dlg').close(); toast('已标为掌握，不再安排复习'); refresh(); },
   again: () => { setCard(openId, blank()); $('#dlg').close(); toast('已放回未学'); refresh(); },
-  copy: () => navigator.clipboard.writeText(D.exportAll()).then(() => toast('备份已复制'), () => toast('没有复制成功，请重试')),
+  copy: () => (navigator.clipboard?.writeText(D.exportAll()) || Promise.reject()).then(() => toast('备份已复制'), () => toast('没有复制成功，请改用下载备份文件')),
   save: async () => { const d = await downloads; try { await d.save({ filename: `日语进度-${S.dayKey(now())}.json`, data: new Blob([D.exportAll()], { type: 'application/json' }) }); } catch { toast('没有保存文件'); } },
   restore: async () => { const f = $('#file').files[0]; try { const n = D.importAll(f ? await f.text() : $('#restore').value); applyPrefs(); viewPrefs(); toast(`已恢复 ${n} 条记录`); } catch { toast('这不是有效的备份内容'); } },
   reset: () => confirmBox('清除所有学习记录？', '单词进度、五十音进度、收藏和学习日历都会清空，所有设备同步生效。清除后不能撤销，可以先复制一份备份。', '清除', 'resetYes'),
@@ -820,7 +820,8 @@ addEventListener('hashchange', () => { if (location.hash === '#lesson' && busy()
 addEventListener('voice', () => { if (here() === 'prefs' && !busy() && !$('#restore')?.value) viewPrefs(); });
 D.onChange(why => {
   if (why === 'remote') { applyPrefs(); if (!busy() && !$('#dlg').open) { refresh(); if (here() === 'prefs' && !$('#restore')?.value && document.activeElement?.tagName !== 'SELECT') viewPrefs(); } }
-  $('#sync').textContent = { local: '保存在本机', connecting: '连接中', saving: '同步中', synced: '已同步', error: D.sync.note || '未同步，已存本机' }[D.sync.state];
+  if (why === 'blocked') toast('这个浏览器现在存不了进度。请关闭无痕模式或清理空间。');
+  $('#sync').textContent = D.sync.blocked && D.sync.state === 'local' ? '无法保存' : { local: '保存在本机', connecting: '连接中', saving: '同步中', synced: '已同步', error: D.sync.note || '未同步，已存本机' }[D.sync.state];
 });
 // come back after midnight or after a break: refresh what is due
 document.addEventListener('visibilitychange', () => { if (!document.hidden && here() === 'today') refresh(); });

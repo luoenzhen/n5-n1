@@ -131,7 +131,7 @@ export function makeReader(ctx) {
   }
   const phrase = id => { const n = +id.slice(1), g = data.phrases[Math.floor(n / 10)], p = g.items[n % 10]; return { id, n, ja: p[0], zh: p[1], note: p[2], scene: g.name }; };
   const allPhrases = () => data.phrases.flatMap((g, i) => g.items.map((_, k) => phrase('p' + (i * 10 + k))));
-  async function sayPhrase(id) { await load('phrases'); const n = +id.slice(1), g = Math.floor(n / 10), me = ++run; void me; return A.sayLine('p' + g, n % 10); }
+  async function sayPhrase(id) { const still = A.cue(); await load('phrases'); if (!still()) return false; const n = +id.slice(1), g = Math.floor(n / 10); run++; return A.sayLine('p' + g, n % 10); }
 
   /* ---------- songs ---------- */
   const DECADES = [['90', '90 年代'], ['00', '00 年代'], ['10', '10 年代']];
@@ -160,7 +160,7 @@ export function makeReader(ctx) {
 
   /* ---------- lyrics the learner brings: kept in this browser, never sent anywhere ---------- */
   const LY = 'jp-lyrics-1';
-  const lyrics = () => { try { return JSON.parse(localStorage.getItem(LY)) || []; } catch { return []; } };
+  const lyrics = () => { try { const v = JSON.parse(localStorage.getItem(LY)); return Array.isArray(v) ? v.filter(x => typeof x?.t === 'string' && typeof x.x === 'string') : []; } catch { return []; } };
   const keep = v => { try { localStorage.setItem(LY, JSON.stringify(v)); return true; } catch { return false; } };
   let index = null;
   async function wordIndex() {
@@ -238,7 +238,7 @@ export function makeReader(ctx) {
       rzh: b => { state.zh = !state.zh; $('.reader').classList.toggle('nozh', !state.zh); main.querySelectorAll('.seen').forEach(e => e.classList.remove('seen')); b.setAttribute('aria-pressed', state.zh); },
       rheard: b => { D.put('read', doc.id, [1, 0, 0, Date.now()]); b.disabled = true; b.textContent = '已记为学过'; },
       lgo: () => { const t = $('#ltitle').value.trim() || '未命名', x = $('#ltext').value.trim(); if (!x) { toast('先贴上歌词'); return $('#ltext').focus(); } const all = lyrics().filter(v => v.t !== t); all.unshift({ t, x }); if (!keep(all.slice(0, 50))) toast('这个浏览器不允许保存，离开后要重新贴'); lyricPage(0); },
-      lopen: b => lyricPage(+b.dataset.i), ldel: b => { const all = lyrics(), [v] = all.splice(+b.dataset.i, 1); keep(all); toast(`已删除《${v.t}》`); lyricPage(); },
+      lopen: b => lyricPage(+b.dataset.i), ldel: b => { const all = lyrics(), [v] = all.splice(+b.dataset.i, 1); if (v) { keep(all); toast(`已删除《${v.t}》`); } lyricPage(); },
       rpick: pick, rnext: next, rnone: () => toast('这个词不在分级词库里，先记住这里的意思就好。'),
       radd: b => { const ids = doc.ids.filter(i => !card(i)); for (const i of ids) { setCard(i, S.learn(Date.now())); addLog([1]); } b.disabled = true; b.textContent = `已加入 ${ids.length} 个，10 分钟后开始复习`; },
       paddall: b => { const n = +b.dataset.n; let k = 0; for (let i = 0; i < 10; i++) if (!card('p' + (n * 10 + i))) { setCard('p' + (n * 10 + i), S.learn(Date.now())); k++; } b.disabled = true; b.textContent = `已加入 ${k} 句，10 分钟后开始复习`; },

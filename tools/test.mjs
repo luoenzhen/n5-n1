@@ -16,7 +16,7 @@ for(const k of K.KANA_ORDER){assert(au.kana[K.fileOf(k)],'no sound '+k);for(cons
 for(const [a,b] of Object.entries({shigoto:'しごと',gakkou:'がっこう',konnichiha:'こんにちは',konna:'こんな',"shin'you":'しんよう',kinen:'きねん',hon:'ほん',honn:'ほん',matcha:'まっちゃ',zasshi:'ざっし','ko-hi-':'こーひー',tenki:'てんき',jisho:'じしょ',ryokou:'りょこう',onna:'おんな',"kin'en":'きんえん',fainaru:'ふぁいなる',sannin:'さんにん'}))assert.equal(K.romajiToKana(a),b,a);
 assert.equal(K.normKana('コーヒー'),'こーひー');assert.equal(K.normKana('〜かい'),'かい');
 assert.equal(K.pitch('しごと','⓪').map(x=>+x.high).join(''),'011');assert.equal(K.pitch('かたむく','③').map(x=>+x.high).join(''),'0110');assert.equal(K.pitch('いふく','①').map(x=>+x.high).join(''),'100');
-assert.equal(K.pitch('〜かい','①').map(x=>x.t+(+x.high)).join(''),'か1い0');assert.deepEqual(K.furigana('右[みぎ]に 傾[かたむ]く'),[['右','みぎ'],['に',null],['傾','かたむ'],['く',null]]);
+assert.equal(K.pitch('〜かい','①').map(x=>x.t+(+x.high)).join(''),'か1い0');assert.equal(K.pitch('どういたしまして','①+④'),null);assert.equal(K.pitch('ことたりる','⓪④,②+⓪').length,5);assert.deepEqual(K.furigana('右[みぎ]に 傾[かたむ]く'),[['右','みぎ'],['に',null],['傾','かたむ'],['く',null]]);
 const all=['n5','n4','n3','n2','n1'].flatMap(l=>JSON.parse(fs.readFileSync(new URL(`../data/${l}.json`,import.meta.url))));
 assert(all.every((r,i)=>r[0]===i));assert.equal(all.length,10654);
 let few=0,nk=0,typed=0;for(const r of all){if(/[一-鿿々]/.test(r[1])){nk++;const w=K.wrongReadings(r[1],r[2]);assert(!w.includes(r[2]));if(w.length<3)few++}}

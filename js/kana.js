@@ -84,7 +84,7 @@ export function pitch(kana, accent) {
   kana = kana.replace(/〜/g, ''); // the dash of a prefix or suffix is not a sound
   const m = kana.match(/.[ゃゅょぁぃぅぇぉャュョァィゥェォヮ]*/g) || [];
   const a = '⓪①②③④⑤⑥⑦⑧⑨⑩'.indexOf((accent || '')[0]);
-  if (!accent || a < 0 || accent.includes('-') || a > m.length) return null;
+  if (!accent || a < 0 || /[-+]/.test(accent.split(',')[0]) || a > m.length) return null; // said as two groups: no single line to draw
   return m.map((t, i) => ({ t, high: a === 1 ? i === 0 : i > 0 && (a === 0 || i < a), drop: a > 0 && i === a - 1 }));
 }
 // Plausible wrong readings, the way JLPT kanji-reading questions are built.

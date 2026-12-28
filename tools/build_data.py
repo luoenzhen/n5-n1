@@ -29,7 +29,10 @@ for x in W:
     w=clean(x['w'])
     ex=[[e['t'],e['r'],e['z']] for e in x['s']]
     files[x['l']].append([ids[x['id']],w,x['k'],x['m'],x.get('a',''),x['p'],x.get('n',''),''.join(glyph(w)),ex])
+FIX={int(k):v for k,v in json.load(open(H+'/word_fixes.json')).items()} # corrections to the source list
 for l,a in files.items():
     a.sort(key=lambda r:r[0])
+    for r in a:
+        f=FIX.get(r[0],{}); r[1]=f.get('w',r[1]); r[3]=f.get('m',r[3])
     open(f'{OUT}/{l.lower()}.json','w').write('[\n'+',\n'.join(json.dumps(r,ensure_ascii=False,separators=(',',':')) for r in a)+'\n]\n')
     print(l,len(a),a[0][0],a[-1][0])

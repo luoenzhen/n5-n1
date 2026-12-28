@@ -19,6 +19,7 @@ def speak_text(s):
     s=re.sub(r'（[^）]*[一-鿿][^）]*）','',s) if '[' in s else s
     s=re.sub(r'(^|[。！？\s])[AB][：:]',r'\1',s)
     for n,k in {'4':'よじ','7':'しちじ','9':'くじ'}.items(): s=re.sub(rf'(?<![0-9]){n}時\[じ\]',k,s)
+    s=re.sub(r'0分\[ぷん\]','0分',s) # the front end knows juppun
     s=s.replace('Thank you','サンキュー').replace('X','エックス')
     return s.replace('―','。').replace('……','。').replace('　','。')
 def analyse(p):

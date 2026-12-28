@@ -93,6 +93,7 @@ export function makeExam(ctx) {
   };
   const playNow = i => play(i).catch(() => toast('录音没有加载出来，请检查网络。'));
   function pick(i) {
+    if (!(i < x.qs[x.at].o.length)) return;
     x.ans[x.at] = i; store();
     main.querySelectorAll('.opt').forEach((b, j) => b.setAttribute('aria-pressed', j === i));
     $('[data-act=xnext]').disabled = false;
@@ -190,6 +191,7 @@ export function makeExam(ctx) {
   function key(e) {
     if (!x || x.over) { if (e.key === 'Escape') leave(); return; }
     if (e.key === 'Escape') leave();
+    else if (busy || !main.querySelector('.opt')) return; // the next questions are still loading
     else if (/^[1-4]$/.test(e.key)) pick(e.key - 1);
     else if (e.key === 'Enter') { if (e.target.closest('button') && e.target.matches(':focus-visible')) return; e.preventDefault(); next(); }
     else if ((e.key === 'p' || e.key === 'P') && x.qs[x.at].a) playNow();

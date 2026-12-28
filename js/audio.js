@@ -15,10 +15,21 @@ function pick() {
 if (synth) { pick(); synth.addEventListener?.('voiceschanged', () => { pick(); dispatchEvent(new Event('voice')); }); }
 export const hasVoice = () => !!voice;
 
-const load = (url, kind) => fetch(url).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r[kind](); });
+// The index and the recordings are separate files. After an update a tab left open, or the browser's cache, can hold an
+// old one of either; the sizes then disagree, and both are fetched again instead of cutting a word in the wrong place.
+let renew = false;
+const STALE = new Error('recordings have changed');
+const total = name => { const [, k, n] = /^v\/(rd-|[fmst])(\w+)$/.exec(name) || []; const L = k && lens?.[k === 'rd-' ? 'rd' : k]?.[n]; return L ? L.flat().reduce((a, b) => a + b, 0) : 0; };
+const check = (name, size) => { if (total(name) && size !== total(name)) throw STALE; };
+async function current(f) {
+  try { return await f(); } catch (e) { if (e !== STALE) throw e; }
+  renew = true; ready = null; packs.clear(); clips.clear(); last = { key: '', buf: null };
+  try { if (!await voiceReady()) return false; return await f(); } finally { renew = false; }
+}
+const load = (url, kind) => fetch(url, renew ? { cache: 'reload' } : {}).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r[kind](); });
 async function pack(name) {
   if (!packs.has(name)) {
-    packs.set(name, load(`audio/${name}.mp3`, 'arrayBuffer').catch(e => { packs.delete(name); throw e; }));
+    packs.set(name, load(`audio/${name}.mp3`, 'arrayBuffer').then(b => { check(name, b.byteLength); return b; }).catch(e => { packs.delete(name); throw e; }));
     if (packs.size > 24) packs.delete(packs.keys().next().value);
   }
   return packs.get(name);
@@ -37,9 +48,10 @@ async function clip(name, from, size) {
   return (await clips.get(key)).slice(0); // decoding empties the buffer it is given
 }
 async function part(name, from, size) {
-  const r = await fetch(`audio/${name}.mp3`, { headers: { Range: `bytes=${from}-${from + size - 1}` } });
+  const r = await fetch(`audio/${name}.mp3`, { headers: { Range: `bytes=${from}-${from + size - 1}` }, ...(renew ? { cache: 'reload' } : {}) });
+  if (r.status === 206) check(name, +(r.headers.get('content-range') || '').split('/')[1] || total(name));
   if (r.status === 206 && (r.headers.get('content-range') || '').startsWith(`bytes ${from}-`)) { const b = await r.arrayBuffer(); if (b.byteLength === size) return b; }
-  else if (r.status === 200) { const b = await r.arrayBuffer(); packs.set(name, Promise.resolve(b)); return b.slice(from, from + size); }
+  else if (r.status === 200) { const b = await r.arrayBuffer(); check(name, b.byteLength); packs.set(name, Promise.resolve(b)); return b.slice(from, from + size); }
   return (await pack(name)).slice(from, from + size);
 }
 // data/voice.json: byte lengths of every clip. f/m = words by voice, s = grammar sentences, rd = texts, t = tests, kana = [start, length]
@@ -79,6 +91,9 @@ async function throughElement(x, sr, gain, t) { // true = playing, false = overt
 }
 function hush() { ++ticket; synth?.cancel(); finish(false); if (el && freed) el.pause(); try { node?.stop(); } catch { /* already ended */ } }
 let ticket = 0;
+export const cue = () => { const t = ++ticket; return () => t === ticket; }; // is what was asked for still wanted once it has loaded?
+const voiceReady = async () => { const still = cue(); await loadVoice(); return still(); };
+export const drop = () => { if (!el || el.paused || el.ended) ++ticket; }; // forget a sound that has not started yet
 async function play(name, from, size) {
   const t = ++ticket;
   unlock();
@@ -114,20 +129,21 @@ const through = async (...clip) => (await play(...clip)) && ended; // resolves w
 export const stop = () => hush();
 export async function sayWord(id, kana) {
   if (opts.voice === 'device' && voice) return speak(kana.replace(/〜/g, ''));
-  await loadVoice();
+  if (!await voiceReady()) return false;
   const v = opts.voice === 'm' || (opts.voice === 'mix' && Math.random() < 0.5) ? 'm' : 'f', p = Math.floor(id / 100);
-  return play('v/' + v + p, ...span(lens[v][p], id % 100));
+  return current(() => play('v/' + v + p, ...span(lens[v][p], id % 100)));
 }
-export async function sayKana(file) { await loadVoice(); return play('kana', ...lens.kana[file]); }
+export async function sayKana(file) { return await voiceReady() && play('kana', ...lens.kana[file]); }
 export const hasSentence = (g, i) => !!lens?.s[Math.floor(g / 10)]?.[g % 10]?.[i];
 export async function saySentence(g, i, text) { // grammar examples: ten points to a file
-  await loadVoice();
+  if (!await voiceReady()) return false;
   if (!hasSentence(g, i)) return speak(text);
-  const p = Math.floor(g / 10), before = lens.s[p].slice(0, g % 10).flat().reduce((a, b) => a + b, 0), [at, n] = span(lens.s[p][g % 10], i);
-  return play('v/s' + p, before + at, n);
+  const p = Math.floor(g / 10);
+  return current(() => { const before = lens.s[p].slice(0, g % 10).flat().reduce((a, b) => a + b, 0), [at, n] = span(lens.s[p][g % 10], i);
+  return play('v/s' + p, before + at, n); });
 }
-export async function sayLine(id, i) { await loadVoice(); return through('v/rd-' + id, ...span(lens.rd[id], i)); } // texts, dialogues, phrases
-export async function sayTest(level, i) { await loadVoice(); return play('v/t' + level, ...span(lens.t[level], i)); }
+export async function sayLine(id, i) { return await voiceReady() && current(() => through('v/rd-' + id, ...span(lens.rd[id], i))); } // texts, dialogues, phrases
+export async function sayTest(level, i) { return await voiceReady() && current(() => play('v/t' + level, ...span(lens.t[level], i))); }
 export async function preload(id) { // the next word, so that it starts at once
   if (opts.voice === 'device' && voice) return;
   try { await loadVoice(); const p = Math.floor(id / 100); for (const v of opts.voice === 'mix' ? 'fm' : opts.voice === 'm' ? 'm' : 'f') clip('v/' + v + p, ...span(lens[v][p], id % 100)).catch(() => {}); } catch { /* it will be fetched when played */ }

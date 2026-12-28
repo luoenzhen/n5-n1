@@ -10,20 +10,41 @@ const listeners = new Set();
 export const onChange = f => listeners.add(f);
 const emit = why => listeners.forEach(f => f(why));
 
-let dev = 'x';
+const mod = r => r[r.length - 1];
+// a record is a flat array ending in its time; a card has six numbers. Anything else is damage and is left out
+const sound = (id, r) => Array.isArray(r) && r.length > 0 && r.every(x => x !== null && typeof x !== 'object') && Number.isFinite(r[r.length - 1]) && (!/^(kana|phr|[sg]\d+)$/.test(id) || (r.length === 6 && r.every(Number.isFinite)));
+let wrote = null; // what this tab last read from or wrote to storage
+// take in what another tab has saved since, so that a tab left open never writes old progress over new
+function absorb(raw) {
+  if (!raw || raw === wrote) return false;
+  let changed = false;
+  try {
+    const v = JSON.parse(raw); wrote = raw;
+    for (const id in v.docs || {}) if (mergeDoc(id, v.docs[id])) changed = true;
+    for (const id in v.dirty || {}) for (const k in v.dirty[id]) if (docs[id]?.[k]) (dirty[id] ||= {})[k] = 1;
+  } catch { /* unreadable: ours replaces it */ }
+  return changed;
+}
+
+let dev = Math.random().toString(36).slice(2, 8);
 try {
-  dev = localStorage.getItem(DEV_KEY) || Math.random().toString(36).slice(2, 8);
+  absorb(localStorage.getItem(KEY));
+  dev = localStorage.getItem(DEV_KEY) || dev;
   localStorage.setItem(DEV_KEY, dev);
-  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (saved) { Object.assign(docs, saved.docs); dirty = saved.dirty || {}; }
-} catch { /* private window: progress then lives in the database only */ }
+} catch { /* storage is blocked or full: see saveNow */ }
 export const device = dev;
 
 function saveNow() {
   clearTimeout(saveTimer); saveTimer = 0;
-  try { localStorage.setItem(KEY, JSON.stringify({ docs, dirty })); } catch { /* full or blocked */ }
+  let news = false;
+  try {
+    const raw = localStorage.getItem(KEY); news = absorb(raw);
+    const text = JSON.stringify({ docs, dirty }); if (text !== raw) localStorage.setItem(KEY, text); wrote = text;
+    if (sync.blocked) { sync.blocked = false; emit('sync'); }
+  } catch { if (!sync.blocked) { sync.blocked = true; emit('sync'); emit('blocked'); } }
+  if (news) emit('remote');
 }
-const mod = r => r[r.length - 1];
+addEventListener('storage', e => { if (e.key === KEY && absorb(e.newValue)) emit('remote'); });
 export const get = (doc, key) => docs[doc]?.[key];
 export const all = doc => docs[doc] || {};
 export const docIds = () => Object.keys(docs);
@@ -40,7 +61,7 @@ function mergeDoc(id, body) {
   let changed = false;
   for (const k in body) {
     const r = body[k];
-    if (!Array.isArray(r) || !r.length) continue;
+    if (!sound(id, r)) continue;
     const mine = docs[id]?.[k];
     if (!mine || mod(r) > mod(mine)) { (docs[id] ||= {})[k] = [...r]; if (dirty[id]) delete dirty[id][k]; changed = true; }
   }
@@ -88,16 +109,16 @@ export async function connect() {
   }, () => { clearTimeout(slow); col = null; sync.state = 'error'; emit('sync'); });
 }
 addEventListener('pagehide', saveNow);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { saveNow(); flush(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { saveNow(); flush(); } else try { if (absorb(localStorage.getItem(KEY))) emit('remote'); } catch { /* blocked */ } });
 
 export const exportAll = () => JSON.stringify({ app: 'japanese-n5-n1', version: 1, saved: new Date().toISOString(), docs });
 export function importAll(text) {
   const d = JSON.parse(text);
-  if (d.app !== 'japanese-n5-n1' || typeof d.docs !== 'object') throw new Error('format');
-  let n = 0; const now = Date.now();
+  if (d.app !== 'japanese-n5-n1' || !d.docs || typeof d.docs !== 'object') throw new Error('format');
+  let n = 0; const now = Date.now(), cleared = +d.docs.prefs?.resetAt?.[0] || 0; // records from before a reset stay cleared
   for (const id in d.docs) for (const k in d.docs[id]) {
     const r = d.docs[id][k];
-    if (!/^[\w.-]+$/.test(id) || !Array.isArray(r) || !r.length || r.some(x => typeof x === 'object')) continue;
+    if (!/^[\w.-]+$/.test(id) || !sound(id, r) || (id !== 'prefs' && mod(r) < cleared)) continue;
     // a restored record counts as the newest version, so it also reaches other devices
     put(id, k, [...r.slice(0, -1), now]); n++;
   }
