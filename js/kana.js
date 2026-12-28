@@ -57,6 +57,7 @@ const map = { '-': 'ー', xtu: 'っ', ltu: 'っ', fa: 'ふぁ', fi: 'ふぃ', fe
 for (const v of 'aiueo') map['x' + v] = 'ぁぃぅぇぉ'[V.indexOf(v)];
 for (const k in alt) if (k !== 'ん') for (const s of alt[k]) if (!(s in map)) map[s] = k;
 map.wo = 'を'; map.o = 'お'; map.di = 'ぢ'; map.du = 'づ'; map.ji = 'じ'; map.zu = 'ず';
+for (const [v, y] of [['a', 'ゃ'], ['u', 'ゅ'], ['o', 'ょ']]) map['dy' + v] ||= 'ぢ' + y;
 export function romajiToKana(input) {
   const s = input.toLowerCase().replace(/[āīūēō]/g, c => ({ 'ā': 'aa', 'ī': 'ii', 'ū': 'uu', 'ē': 'ei', 'ō': 'ou' })[c]);
   let out = '';
@@ -79,6 +80,16 @@ export function romajiToKana(input) {
 }
 export const normKana = s => toHira(romajiToKana(s.normalize('NFKC'))).replace(/[~〜～\s・、。]/g, '');
 
+// A typed answer: kana, or romaji in any common style (kinyoubi, kin'youbi, kinnyoubi; konnichiwa as it is spoken)
+const SPOKEN_WA = new Set('こんにちは こんばんは では それでは じつは なかには または ようは ついては あるいは もしくは ひいては ならでは'.split(' '));
+export function acceptsKana(kana, typed) {
+  const want = normKana(kana), v = typed.normalize('NFKC').trim().toLowerCase();
+  if (normKana(v) === want) return true;
+  if (!/^[a-z' -]+$/.test(v)) return false;
+  const ways = [v, v.replace(/nn(?=[aiueoy])/g, "n'"), v.replace(/nn?(?=y)/g, "n'")];
+  const ear = s => s.replace(/づ/g, 'ず').replace(/ぢ/g, 'じ').replace(/を/g, 'お'); // zu and ji are also how づ and ぢ are written in romaji
+  return ways.some(x => normKana(x) === want || ear(normKana(x)) === ear(want) || (SPOKEN_WA.has(kana) && /wa$/.test(x) && normKana(x.replace(/wa$/, 'ha')) === want));
+}
 // Pitch accent: split into morae and say which are high.
 export function pitch(kana, accent) {
   kana = kana.replace(/〜/g, ''); // the dash of a prefix or suffix is not a sound

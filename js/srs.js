@@ -17,6 +17,8 @@ export function dayStart(ms, plus = 0) {
   d.setHours(4, 0, 0, 0);
   return Math.floor(d.getTime() / 1000);
 }
+// the study day `plus` days from now, counted on the calendar: days are not all 24 hours long
+export const dayAt = (ms, plus) => dayKey((dayStart(ms, plus) + 6 * 3600) * 1000);
 export function dueFor(stage, ms) {
   if (stage >= DONE) return 0;
   return stage === 0 ? Math.floor(ms / 1000) + 600 : dayStart(ms, DAYS[stage]);

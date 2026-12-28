@@ -34,5 +34,7 @@ for l,a in files.items():
     a.sort(key=lambda r:r[0])
     for r in a:
         f=FIX.get(r[0],{}); r[1]=f.get('w',r[1]); r[3]=f.get('m',r[3])
+        for x,y in f.get('ex',[]):
+            for e in r[8]: e[1]=e[1].replace(x,y)
     open(f'{OUT}/{l.lower()}.json','w').write('[\n'+',\n'.join(json.dumps(r,ensure_ascii=False,separators=(',',':')) for r in a)+'\n]\n')
     print(l,len(a),a[0][0],a[-1][0])

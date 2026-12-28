@@ -87,7 +87,7 @@ const today = () => logDay(S.dayKey(now()));
 function streak() {
   let n = 0;
   for (let i = 0; ; i++) {
-    const l = logDay(S.dayKey(now() - i * 864e5));
+    const l = logDay(S.dayAt(now(), -i));
     if (studied(l) > 0) n++; else if (i > 0) return n;
   }
 }
@@ -282,7 +282,7 @@ function forecast(days) {
   }
   return out;
 }
-const dayName = i => { const d = new Date(now() - 4 * 36e5 + i * 864e5); return i === 0 ? '今天' : i === 1 ? '明天' : `${d.getMonth() + 1}/${d.getDate()}`; };
+const dayName = i => i === 0 ? '今天' : i === 1 ? '明天' : S.dayAt(now(), i).split('-').slice(1).map(Number).join('/');
 function forecastHTML(days) {
   const f = forecast(days), max = Math.max(...f, 1), top = f.indexOf(Math.max(...f));
   if (!f.some(Boolean)) return '<p class="muted">还没有安排。学过第一批之后，这里会显示每天要复习多少。</p>';
@@ -413,7 +413,7 @@ function others(w, n, bad) {
   for (let i = START[li]; i < START[li + 1]; i++) { const x = word[i]; if (x && x.id !== w.id && x.w !== w.w && x.k !== w.k) pool.push(x); }
   shuffle(pool); pool.sort((a, b) => (b.p.startsWith(key) - a.p.startsWith(key)));
   const near = pool.filter(x => Math.abs(x.id - w.id) < 400); // same stretch of the course first
-  for (const x of [...near, ...pool]) { if (out.length > n) break; if (!out.some(o => o === x || clash(o, x) || bad?.(o, x))) out.push(x); }
+  for (const x of [...near, ...pool]) { if (out.length > n) break; if (!out.some(o => o === x || o.k === x.k || o.w === x.w || clash(o, x) || bad?.(o, x))) out.push(x); }
   return out.slice(1);
 }
 // the right reading first, then three wrong ones
@@ -555,7 +555,7 @@ function submit(give) {
     return resolve(ok, give || ok ? '' : `<p class="hint">你排的是 <span lang="ja">${rubyG(q.line.map(i => q.parts[i].replace(/。$/, '')).join(' '))}</span></p>`, !give && !ok && '我的语序也说得通，算我记得');
   }
   const v = $('#answer').value.trim(); if (!v && !give) return $('#answer').focus();
-  const ok = !give && (typeof q.id === 'number' ? K.normKana(v) === K.normKana(word[q.id].k) : K.acceptsRomaji(q.id, v));
+  const ok = !give && (typeof q.id === 'number' ? K.acceptsKana(word[q.id].k, v) : K.acceptsRomaji(q.id, v));
   resolve(ok, give || ok ? '' : `<p class="hint">你写的是 <span lang="ja">${esc(typeof q.id === 'number' ? K.normKana(v) : v)}</span></p>`, !give && !ok && '只是打错了，算我记得');
 }
 function resolve(ok, extra = '', typo = false) {
@@ -695,7 +695,7 @@ async function openWord(id) {
 function viewProgress() {
   const all = cards(), gs = all.filter(x => isG(x[0])).length, w = all.filter(x => typeof x[0] === 'number'), wg = all.filter(x => typeof x[0] === 'number' || isG(x[0])), done = wg.filter(x => x[1][0] === S.DONE).length;
   let rev = 0, ok = 0, secs = 0; const cal = [], t = new Date(now() - 4 * 36e5), back = (t.getDay() + 6) % 7 + 7 * 14;
-  for (let i = back; i >= 0; i--) { const key = S.dayKey(now() - i * 864e5), l = logDay(key), n = studied(l); if (i < 30) { rev += l[2]; ok += l[3]; secs += l[4]; } cal.push([key, n]); }
+  for (let i = back; i >= 0; i--) { const key = S.dayAt(now(), -i), l = logDay(key), n = studied(l); if (i < 30) { rev += l[2]; ok += l[3]; secs += l[4]; } cal.push([key, n]); }
   const hard = wg.filter(x => x[1][4] > 1).sort((a, b) => b[1][4] - a[1][4]).slice(0, 8);
   const l = n => n === 0 ? '' : n < 30 ? 'l1' : n < 100 ? 'l2' : 'l3', days = cal.filter(c => c[1]).length;
   main.innerHTML = `<div class="hero" style="padding-bottom:30px"><div class="wrap"><h1>${wg.length ? `学过 ${w.length.toLocaleString()} 个单词${gs ? `，${gs} 个语法` : ''}` : '进度会记在这里'}</h1><div class="tiles">
