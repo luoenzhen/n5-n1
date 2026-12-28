@@ -18,7 +18,7 @@ export function makeExam(ctx) {
 
   /* ---------- building ---------- */
   const mix = q => { const right = q.o[0]; q.o = shuffle([...q.o]); q.r = q.o.indexOf(right); return q; };
-  const fixed = (sec, i) => r => mix({ sec, q: r[0], o: r[1], why: r[2], ...(sec === 'reading' ? { p: r[3] } : {}), ...(sec === 'listening' ? { script: r[3], a: ['t' + (5 - i), ...r[4]] } : {}) });
+  const fixed = (sec, i) => r => mix({ sec, q: r[0], o: r[1], why: r[2], ...(sec === 'reading' ? { p: r[3] } : {}), ...(sec === 'listening' ? { script: r[3], a: [5 - i, r[5]] } : {}) });
   const pooled = sec => r => mix({ sec, q: r[0], o: r[1], why: r[2], zh: r[3] });
   const cloze = g => { const q = g.qs[Math.floor(Math.random() * g.qs.length)]; return mix({ sec: 'grammar', q: q[0], o: q[1], zh: q[2], why: q[3] || `「${g.p}」：${g.m}`, id: g.id }); };
   const some = (a, n) => shuffle([...a]).slice(0, n);
@@ -31,7 +31,7 @@ export function makeExam(ctx) {
     return [
       ...some(F.vocab, 3).map(fixed('vocab', i)), ...some(t.pool.vocab, 4).map(pooled('vocab')), ...some(wordsOf(i, w => hasKanji(w.w)), 3).map(reading),
       ...some(F.grammar, 3).map(fixed('grammar', i)), ...some(t.pool.grammar, 3).map(pooled('grammar')), ...some(gram.slice(GSTART[i], GSTART[i + 1]), 4).map(cloze),
-      ...F.reading.map(fixed('reading', i)), ...F.listening.map(fixed('listening', i)),
+      ...F.reading.map(fixed('reading', i)), ...F.listening.map((r, n) => fixed('listening', i)([...r.slice(0, 5), n])),
     ];
   }
   // placement: 8 kana, then 10 questions a level until one level is not passed
@@ -48,7 +48,7 @@ export function makeExam(ctx) {
 
   /* ---------- running ---------- */
   const show = () => { on = true; document.body.classList.add('study'); enter(); scrollTo(0, 0); };
-  function wait(text) { show(); main.innerHTML = `<div class="lesson"><div class="end"><p class="muted">${text}</p></div></div>`; }
+  function wait(text) { show(); main.innerHTML = `<div class="lesson"><div class="end"><p class="muted">${text}</p><div class="row"><button class="btn" data-act="xleave">返回</button></div></div></div>`; }
   function failed(e, again) {
     console.error(e);
     main.innerHTML = '<div class="lesson"><div class="end"><h1>题目没有加载出来</h1><p class="muted">请检查网络后重试。</p><div class="row"><button class="btn main" data-act="xretry">重试</button><button class="btn" data-act="xleave">返回</button></div></div></div>';
@@ -84,9 +84,14 @@ export function makeExam(ctx) {
       <div class="stage"><p class="hint">${part}</p>${body(q)}<div class="opts one${q.o.every(big) ? ' two2' : ''}" role="group" aria-label="选项">${q.o.map((o, i) => `<button class="opt${ja ? '' : ' zh'}" data-act="xpick" data-i="${i}" aria-pressed="${pick === i}"${ja ? ' lang="ja"' : ''}>${rubyG(o)}</button>`).join('')}</div></div>
       <div class="act"><div class="rates" style="grid-template-columns:1fr 2fr">${place ? '<button data-act="xskip">不会</button>' : `<button data-act="xback" ${x.at ? '' : 'disabled'}>上一题</button>`}<button class="o" data-act="xnext" ${pick == null && place ? 'disabled' : ''}>${last && !place ? '交卷' : '下一题'}</button></div></div></div>`;
     scrollTo(0, 0); A.stop();
-    if (q.a && pref('auto')) play();
+    if (q.a && pref('auto')) playNow();
   }
-  const play = (i = x.at) => A.playPart(...x.qs[i].a).catch(() => toast('录音没有加载出来，请检查网络。'));
+  const play = async (i = x.at) => {
+    const q = x.qs[i];
+    if (q.a.length === 3) { const l = +q.a[0].slice(1); q.a = [l, (await loadTest(5 - l)).fixed.listening.findIndex(r => r[3] === q.script)]; } // a test saved by an older version
+    return A.sayTest(...q.a);
+  };
+  const playNow = i => play(i).catch(() => toast('录音没有加载出来，请检查网络。'));
   function pick(i) {
     x.ans[x.at] = i; store();
     main.querySelectorAll('.opt').forEach((b, j) => b.setAttribute('aria-pressed', j === i));
@@ -187,14 +192,14 @@ export function makeExam(ctx) {
     if (e.key === 'Escape') leave();
     else if (/^[1-4]$/.test(e.key)) pick(e.key - 1);
     else if (e.key === 'Enter') { if (e.target.closest('button') && e.target.matches(':focus-visible')) return; e.preventDefault(); next(); }
-    else if ((e.key === 'p' || e.key === 'P') && x.qs[x.at].a) play();
+    else if ((e.key === 'p' || e.key === 'P') && x.qs[x.at].a) playNow();
   }
   return {
     view, key, ready, active: () => on, close: () => { if (on) { run++; busy = false; A.stop(); if (x && !x.over) { clock(); store(); } x = null; on = false; document.body.classList.remove('study'); } },
     act: {
       xplace: () => start('place'), xlevelgo: b => start('level', +b.dataset.v), xresume: resume, xdrop: () => { x = null; store(); view(); },
       xleave: leave, xpick: b => pick(+b.dataset.i), xnext: () => next(), xskip: () => next(true), xback: () => { if (x.at) { clock(); x.at--; store(); draw(); } },
-      xplay: b => play(b.dataset.i == null ? x.at : +b.dataset.i), xadd: addWrong, xlevel: b => useLevel(+b.dataset.v), xretry: () => retry?.(),
+      xplay: b => playNow(b.dataset.i == null ? x.at : +b.dataset.i), xadd: addWrong, xlevel: b => useLevel(+b.dataset.v), xretry: () => retry?.(),
     },
   };
 }

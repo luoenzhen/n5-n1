@@ -125,7 +125,8 @@ if __name__=='__main__' and MODE=='json':
     LEN=lambda n: json.load(open(f'{H}/rlen/{n}.json'))
     words={}
     for l in '54321':
-        for r in json.load(open(f'{D}data/n{l}.json')): words.setdefault(r[1],[]).append((r[0],r[2],'N'+l,r[5]))
+        for r in json.load(open(f'{D}data/n{l}.json')): words.setdefault(r[1],[]).append((r[0],r[2],'N'+l,r[5],r[3]))
+    for v in words.values(): v.sort(key=lambda w: w[4].startswith('……') or bool(re.match('接尾|接頭|造',w[3]))) # full words before affixes
     SKIP=set('する いる ある なる 言う これ それ あれ どれ この その あの ここ そこ どこ だれ 誰 わたし 私 ぼく 何 もう また いつも とても という よう こと もの ところ 時 日 人 中 上 下 前 方 家 事 一 二 三 四 五 六 七 八 九 十 年 とき くる 来る 行く 見る できる 出来る ない よい いい 今 目 手 の だけ まで'.split())
     def vocab(t):
         seen={}
@@ -137,7 +138,7 @@ if __name__=='__main__' and MODE=='json':
                 if not c: continue
                 k=[w for w in c if hira(w[1])==hira(x['read']) or x['string']!=o]; w=(k or c)[0]; seen[o]=w
         lv='N5 N4 N3 N2 N1'.split(); want=lv.index(t['lv']); s=sorted((w for w in seen.values() if want-lv.index(w[2])<2),key=lambda w:(abs(lv.index(w[2])-want),w[0])); return [w[0] for w in s[:10]]
-    out=[dict(id=t['id'],g=t['g'],lv=t['lv'],t=addruby(t['t']) if t['g']!='school2' and t['g']!='lit' else t['t'],tz=t['tz'],by=t['by'],d=t['d'],src=t['src'] if t['src']!='-' else '',lines=[l[:2] for l in t['lines']],n=LEN(t['id']),quiz=t['quiz'],words=vocab(t) if t['g'] in('story','lit') or t['src'] in('637','628','43754','46605','752','92','43016') else []) for t in T]
+    out=[dict(id=t['id'],g=t['g'],lv=t['lv'],t=addruby(t['t']) if t['g'] not in('school2','lit','song') else t['t'],tz=t['tz'],by=t['by'],d=t['d'],src=t['src'] if t['src']!='-' else '',lines=[l[:2] for l in t['lines']],quiz=t['quiz'],words=vocab(t) if t['g'] in('story','lit') or t['src'] in('637','628','43754','46605','752','92','43016') else []) for t in T]
     dl=[]
     for e in E:
         w=[]
@@ -145,9 +146,15 @@ if __name__=='__main__' and MODE=='json':
             a=x.split('|'); c=[q for q in words.get(a[0],[]) if q[1]==a[1]]; w.append([a[0],a[1],a[2],c[0][0] if c else -1])
         ro={k:[*CAST[k]] for k in {l[0] for l in e['lines']}}
         for k,v in e.get('roles',{}).items(): ro[k]=[v['name'],v['zh']]
-        dl.append(dict(id=e['id'],no=e['no'],lv=e['lv'],t=e['t'],scene=e['scene'],roles=ro,lines=[l[:3] for l in e['lines']],n=LEN(e['id']),key=e['key'],notes=[[n['p'],n['d']] for n in e['notes']],words=w,tip=e['tip'],quiz=[[q[0],q[1],q[3],q[2]] for q in e['quiz']]))
-    ph=[dict(name=g['name'],items=g['items'],n=LEN(f'p{i}')) for i,g in enumerate(P)]
-    for n,o in(('texts',out),('talks',dl),('phrases',ph)):
+        dl.append(dict(id=e['id'],no=e['no'],lv=e['lv'],t=e['t'],scene=e['scene'],roles=ro,lines=[l[:3] for l in e['lines']],key=e['key'],notes=[[n['p'],n['d']] for n in e['notes']],words=w,tip=e['tip'],quiz=[[q[0],q[1],q[3],q[2]] for q in e['quiz']]))
+    ph=[dict(name=g['name'],items=g['items']) for g in P]
+    gr=[r for l in '54321' for r in json.load(open(f'{D}data/g{l}.json'))]; so=[]
+    for l in open(H+'/reading/songs.txt'):
+        if l[0]=='#': continue
+        f=l.rstrip('\n').split('|'); miss=[w for w in f[7].split(',') if w.split(':')[0] not in words]; assert not miss,(f[1],miss)
+        g=[r[0] for r in gr if f[8] and bare(r[1]).startswith(f[8])]; assert g or not f[8],f[1]
+        so.append(dict(d=f[0],t=f[1],k=f[2],by=f[3],y=int(f[4]),about=f[5],note=f[6],words=[next(c[0] for c in words[w.split(':')[0]] if ':' not in w or c[1]==w.split(':')[1]) for w in f[7].split(',')],g=g[0] if g else -1))
+    for n,o in(('texts',out),('talks',dl),('phrases',ph),('songs',so)):
         open(f'{D}data/{n}.json','w').write('[\n'+',\n'.join(json.dumps(x,ensure_ascii=False,separators=(',',':')) for x in o)+'\n]\n'); print(n,len(o),os.path.getsize(f'{D}data/{n}.json'))
     allw={w[0]:k for k,v in words.items() for w in v}
     for t in out: print(t['id'],[allw[i] for i in t['words']])

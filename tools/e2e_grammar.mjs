@@ -109,9 +109,9 @@ if (which === 'audio') {
   const [secs, bad] = await q.evaluate(async () => {
     const o = AudioBufferSourceNode.prototype.start, d = [], bad = [];
     AudioBufferSourceNode.prototype.start = function () { d.push(this.buffer.duration); return o.call(this); };
-    const A = await import('./js/audio.js'); await A.loadSentences();
-    const L = await (await fetch('data/gaudio.json')).json();
-    for (let n = 0; n < 76; n++) { const s = (await (await fetch(`audio/s${n}.mp3`)).arrayBuffer()).byteLength; if (s !== L[n].flat().reduce((x, y) => x + y, 0)) bad.push(n); }
+    const A = await import('./js/audio.js'); await A.loadVoice();
+    const L = (await (await fetch('data/voice.json')).json()).s;
+    for (let n = 0; n < 76; n++) { const s = (await (await fetch(`audio/v/s${n}.mp3`)).arrayBuffer()).byteLength; if (s !== L[n].flat().reduce((x, y) => x + y, 0)) bad.push(n); }
     for (const [g, i] of [[0, 0], [9, 2], [144, 1], [500, 2], [754, 0]]) await A.saySentence(g, i, '');
     return [d, bad];
   });

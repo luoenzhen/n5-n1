@@ -11,12 +11,12 @@ assert.equal(S.dayKey(new Date(2027,0,1,3,59).getTime()),'2026-12-31');
 const r=[2,0,1000,0,0,0];assert(Math.abs(S.recall(r,(1000+2*86400)*1000)-.9)<1e-9);assert(S.recall(r,1000*1000)===1);
 assert.equal(S.newQuota(20,160),20);assert.equal(S.newQuota(20,210),10);assert.equal(S.newQuota(20,300),0);assert.equal(S.newQuota(0,0),0);
 assert.equal(K.KANA_ORDER.length,208);assert.equal(new Set(K.KANA_ORDER).size,208);
-const au=JSON.parse(fs.readFileSync(new URL('../data/audio.json',import.meta.url))),st=JSON.parse(fs.readFileSync(new URL('../data/strokes.json',import.meta.url)));
+const au=JSON.parse(fs.readFileSync(new URL('../data/voice.json',import.meta.url))),st=JSON.parse(fs.readFileSync(new URL('../data/strokes.json',import.meta.url)));
 for(const k of K.KANA_ORDER){assert(au.kana[K.fileOf(k)],'no sound '+k);for(const x of k)assert(st[x],'no strokes '+x);assert(K.acceptsRomaji(k,K.romajiOf(k)));if(!'ぢヂづヅをヲ'.includes(k))assert.equal(K.romajiToKana(K.romajiOf(k)),K.toHira(k),k)}
 for(const [a,b] of Object.entries({shigoto:'しごと',gakkou:'がっこう',konnichiha:'こんにちは',konna:'こんな',"shin'you":'しんよう',kinen:'きねん',hon:'ほん',honn:'ほん',matcha:'まっちゃ',zasshi:'ざっし','ko-hi-':'こーひー',tenki:'てんき',jisho:'じしょ',ryokou:'りょこう',onna:'おんな',"kin'en":'きんえん',fainaru:'ふぁいなる',sannin:'さんにん'}))assert.equal(K.romajiToKana(a),b,a);
 assert.equal(K.normKana('コーヒー'),'こーひー');assert.equal(K.normKana('〜かい'),'かい');
 assert.equal(K.pitch('しごと','⓪').map(x=>+x.high).join(''),'011');assert.equal(K.pitch('かたむく','③').map(x=>+x.high).join(''),'0110');assert.equal(K.pitch('いふく','①').map(x=>+x.high).join(''),'100');
-assert.deepEqual(K.furigana('右[みぎ]に 傾[かたむ]く'),[['右','みぎ'],['に',null],['傾','かたむ'],['く',null]]);
+assert.equal(K.pitch('〜かい','①').map(x=>x.t+(+x.high)).join(''),'か1い0');assert.deepEqual(K.furigana('右[みぎ]に 傾[かたむ]く'),[['右','みぎ'],['に',null],['傾','かたむ'],['く',null]]);
 const all=['n5','n4','n3','n2','n1'].flatMap(l=>JSON.parse(fs.readFileSync(new URL(`../data/${l}.json`,import.meta.url))));
 assert(all.every((r,i)=>r[0]===i));assert.equal(all.length,10654);
 let few=0,nk=0,typed=0;for(const r of all){if(/[一-鿿々]/.test(r[1])){nk++;const w=K.wrongReadings(r[1],r[2]);assert(!w.includes(r[2]));if(w.length<3)few++}}

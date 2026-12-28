@@ -1,10 +1,10 @@
 // Word sound comes from bundled recordings, so it works without a Japanese voice on the device.
-// Sentences use the device's Japanese voice, when there is one.
+// Only word examples need the device's Japanese voice, when there is one.
 import { stretch } from './stretch.js';
 let ctx = null, lens = null, node = null;
 const packs = new Map();
-const starts = [];
-export const opts = { speed: 0.8, device: false };
+export const opts = { speed: 0.8, voice: 'f' };
+const RECORDED = 0.8; // the recordings are already spoken at the default, slower speed
 let last = { key: '', buf: null }; // replaying the same clip needs no second stretch
 let voice = null;
 const synth = window.speechSynthesis;
@@ -23,7 +23,10 @@ async function pack(name) {
   }
   return packs.get(name);
 }
-const lengths = () => lens ||= load('data/audio.json', 'json').catch(e => { lens = null; throw e; });
+// data/voice.json: byte lengths of every clip. f/m = words by voice, s = grammar sentences, rd = texts, t = tests, kana = [start, length]
+let ready = null;
+export const loadVoice = () => ready ||= load('data/voice.json', 'json').then(x => (lens = x)).catch(e => { ready = null; throw e; });
+const span = (list, i) => { let at = 0; for (let k = 0; k < i; k++) at += list[k]; return [at, list[i]]; };
 export function unlock() {
   ctx ||= new (window.AudioContext || window.webkitAudioContext)();
   if (ctx.state !== 'running') ctx.resume();
@@ -37,7 +40,7 @@ async function play(name, from, size) {
   if (!buf) {
     const raw = await ctx.decodeAudioData((await pack(name)).slice(from, from + size));
     if (t !== ticket) return;
-    buf = await stretch(ctx, raw, opts.speed); last = { key, buf };
+    buf = await stretch(ctx, raw, opts.speed / RECORDED); last = { key, buf };
   }
   if (t !== ticket) return false;
   try { node?.stop(); } catch { /* already ended */ }
@@ -59,26 +62,23 @@ function speak(text) {
   synth.speak(u);
 }
 export const sayText = speak;
-export const playPart = play;
 let ended = Promise.resolve(false);
-export const playThrough = async (...clip) => (await play(...clip)) && ended; // resolves when the clip is over: true, or false if it was cut off
+const through = async (...clip) => (await play(...clip)) && ended; // resolves when the clip is over: true, or false if it was cut off
 export function stop() { ++ticket; synth?.cancel(); try { node?.stop(); } catch { /* already ended */ } }
 export async function sayWord(id, kana) {
-  if (opts.device && voice) return speak(kana.replace(/〜/g, ''));
-  const L = (await lengths()).words, p = Math.floor(id / 100);
-  if (!starts[p]) { let s = 0; starts[p] = L[p].map(n => (s += n) - n); }
-  return play('w' + p, starts[p][id % 100], L[p][id % 100]);
+  if (opts.voice === 'device' && voice) return speak(kana.replace(/〜/g, ''));
+  await loadVoice();
+  const v = opts.voice === 'm' || (opts.voice === 'mix' && Math.random() < 0.5) ? 'm' : 'f', p = Math.floor(id / 100);
+  return play('v/' + v + p, ...span(lens[v][p], id % 100));
 }
-export async function sayKana(file) { const [a, n] = (await lengths()).kana[file]; return play('kana', a, n); }
-// grammar example sentences: pack = 10 grammar points, gl[pack][point][sentence] = byte length (0 = no recording)
-let gl = null, glNow = null;
-export const loadSentences = () => gl ||= load('data/gaudio.json', 'json').then(x => (glNow = x)).catch(e => { gl = null; throw e; });
-export const hasSentence = (g, i) => !!glNow?.[Math.floor(g / 10)]?.[g % 10]?.[i];
-export async function saySentence(g, i, text) {
-  await loadSentences();
+export async function sayKana(file) { await loadVoice(); return play('kana', ...lens.kana[file]); }
+export const hasSentence = (g, i) => !!lens?.s[Math.floor(g / 10)]?.[g % 10]?.[i];
+export async function saySentence(g, i, text) { // grammar examples: ten points to a file
+  await loadVoice();
   if (!hasSentence(g, i)) return speak(text);
-  const p = Math.floor(g / 10); let from = 0;
-  for (let a = 0; a <= g % 10; a++) for (let b = 0; b < (a === g % 10 ? i : glNow[p][a].length); b++) from += glNow[p][a][b];
-  return play('s' + p, from, glNow[p][g % 10][i]);
+  const p = Math.floor(g / 10), before = lens.s[p].slice(0, g % 10).flat().reduce((a, b) => a + b, 0), [at, n] = span(lens.s[p][g % 10], i);
+  return play('v/s' + p, before + at, n);
 }
-export const preload = id => { lengths().catch(() => {}); pack('w' + Math.floor(id / 100)).catch(() => {}); };
+export async function sayLine(id, i) { await loadVoice(); return through('v/rd-' + id, ...span(lens.rd[id], i)); } // texts, dialogues, phrases
+export async function sayTest(level, i) { await loadVoice(); return play('v/t' + level, ...span(lens.t[level], i)); }
+export const preload = id => { loadVoice().catch(() => {}); if (opts.voice !== 'device') pack('v/' + (opts.voice === 'm' ? 'm' : 'f') + Math.floor(id / 100)).catch(() => {}); };

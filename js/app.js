@@ -36,7 +36,7 @@ const isP = id => typeof id === 'string' && /^p\d/.test(id); // everyday phrases
 const isG = id => typeof id === 'string' && /^g\d/.test(id), gn = id => +id.slice(1);
 const gLevelOf = n => GSTART.findIndex((x, i) => n >= x && n < GSTART[i + 1]);
 function loadGram(i) {
-  return gLoading[i] ||= Promise.all([fetch(`data/g${5 - i}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), A.loadSentences().catch(() => {})])
+  return gLoading[i] ||= Promise.all([fetch(`data/g${5 - i}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), A.loadVoice().catch(() => {})])
     .then(([a]) => { for (const r of a) gram[r[0]] = { id: 'g' + r[0], n: r[0], p: r[1], c: r[2], m: r[3], d: r[4], ex: r[5], note: r[6], cmp: r[7], qs: r[8], lv: LEVELS[i] }; })
     .catch(e => { delete gLoading[i]; throw e; });
 }
@@ -49,7 +49,7 @@ const shortP = t => t.replace(/（[^）]*[一-鿿][^）]*）/g, ''); // pattern 
 const metaP = t => /[词动问场数谓语频约]/.test(bare(shortP(t))) || !/[ぁ-ヺ]/.test(shortP(t));
 
 /* ---------- saved state ---------- */
-const PREF = { npd: 20, kpd: 15, gpd: 'auto', level: 0, mode: 'auto', furi: true, auto: true, voice: 'pack', speed: .8, kanaSkip: false, force: '', resetAt: 0 };
+const PREF = { npd: 20, kpd: 15, gpd: 'auto', level: 0, mode: 'auto', furi: true, auto: true, voice: 'f', speed: .8, kanaSkip: false, force: '', resetAt: 0 };
 const pref = k => D.get('prefs', k)?.[0] ?? PREF[k];
 const setPref = (k, v) => D.put('prefs', k, [v, now()]);
 const alive = r => !!r && r[r.length - 1] >= pref('resetAt');
@@ -710,8 +710,8 @@ function viewPrefs() {
   ${sel('mode', '复习方式', '智能混合会随熟悉程度变化：先认意思和读音，再听音、排句子，最后拼写。', Object.entries(MODES))}
   ${sel('furi', '例句假名标注', '', [[true, '显示'], [false, '隐藏']])}
   ${sel('auto', '自动播放发音', '', [[true, '开'], [false, '关']])}
-  ${sel('voice', '单词发音', A.hasVoice() ? '内置发音按词典标注的音调合成。单词例句用设备的日语语音，语法例句有内置录音。' : '这台设备没有日语语音，所以单词例句不能朗读；单词和语法例句不受影响。', [['pack', '内置发音'], ['device', '设备语音']])}
-  ${sel('speed', '发音速度', '单词、例句、五十音和听力都按这个速度播放，音调不变。<button class="link" data-act="tryVoice">试听</button>', [[.65, '很慢'], [.8, '慢一点'], [1, '原速']])}</section>
+  ${sel('voice', '单词的声音', A.hasVoice() ? '语法例句和常用语男女声交替，会话里每个角色声音不同。单词例句用设备的日语语音。' : '单词例句要用设备的日语语音，这台设备没有，所以不能朗读；其他内容不受影响。', [['f', '女声'], ['m', '男声'], ['mix', '男女交替'], ['device', '设备语音']])}
+  ${sel('speed', '发音速度', '单词、例句、五十音和听力都按这个速度播放，音调不变。<button class="link" data-act="tryVoice">试听句子</button> <button class="link" data-act="tryWord">试听单词</button>', [[.65, '很慢'], [.8, '慢一点'], [1, '正常']])}</section>
   <section style="padding-top:0" class="stackv"><h2>备份</h2><p class="muted">${{ local: '进度目前只保存在这个浏览器里，建议偶尔备份。', connecting: '正在连接云端。', error: '暂时连不上云端，进度先保存在这个浏览器里，连上后自动同步。' }[D.sync.state] || '进度会同步到你的 Claude 账号，换设备打开这个页面就能接着学。'}</p>
   <div class="row"><button class="btn small" data-act="save" id="dl" hidden>下载备份文件</button><button class="btn small" data-act="copy">复制备份</button></div>
   <label for="restore" style="display:block">恢复：粘贴备份内容，或选择备份文件</label><textarea id="restore" spellcheck="false"></textarea>
@@ -724,7 +724,7 @@ function viewPrefs() {
   <p>会话短剧「林雨的东京留学一年」同样来自 yume 愚昧酱日语（MIT）。</p>
   <p>名著和课文选段的原文来自<a href="https://www.aozora.gr.jp/">青空文库</a>的志愿者录入文本，作者的著作权都已到期；古文、和歌、俳句和歌词为公有领域作品。译文、题目、分级短文和常用语为本页编写。</p>
   <p>五十音录音：FUN! JAPAN Learning，经 Kana Sounds 数据集整理（<a href="https://creativecommons.org/licenses/by/4.0/deed.zh-hans">CC BY 4.0</a>），已转码。笔顺：<a href="https://kanjivg.tagaini.net">KanjiVG</a>，Ulrich Apel（<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.zh-hans">CC BY-SA 3.0</a>）。字形对照：OpenCC（Apache 2.0）。汉字读音：KANJIDIC2，EDRDG（<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans">CC BY-SA 4.0</a>），经 kanji-data 整理。</p>
-  <p>单词和语法例句的发音由 Open JTalk 合成，声音为 HTS Voice “Mei”，名古屋工业大学 MMDAgent 项目（<a href="https://creativecommons.org/licenses/by/3.0/deed.zh-hans">CC BY 3.0</a>）。</p>
+  <p>单词、例句、会话和课文的声音由 VOICEVOX 合成，读音和声调按词典标注设定。声音：VOICEVOX:九州そら（女声）、VOICEVOX:玄野武宏（男声）、VOICEVOX:四国めたん、VOICEVOX:春日部つむぎ、VOICEVOX:剣崎雌雄、VOICEVOX:雀松朱司（会话角色）。</p>
   <details><summary>MIT 许可全文</summary><p lang="en">Copyright (c) 2026 mikecheng (yume-nihongo); Copyright (c) 2019 David Gouveia (kanji-data). Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></details></section></div>`;
   downloads.then(d => { const b = $('#dl'); if (b && d) b.hidden = false; });
 }
@@ -735,7 +735,7 @@ function confirmBox(title, text, yes, act) {
   d.innerHTML = `<div class="stackv"><h2>${title}</h2><p>${text}</p><div class="row"><button class="btn small danger" data-act="${act}">${yes}</button><button class="btn small" data-act="shut">取消</button></div></div>`;
   d.showModal();
 }
-function applyPrefs() { A.opts.speed = pref('speed'); A.opts.device = pref('voice') === 'device'; document.body.classList.toggle('nofuri', !pref('furi')); }
+function applyPrefs() { A.opts.speed = pref('speed'); A.opts.voice = pref('voice') === 'pack' ? 'f' : pref('voice'); document.body.classList.toggle('nofuri', !pref('furi')); }
 
 /* ---------- actions ---------- */
 const act = {
@@ -744,7 +744,7 @@ const act = {
   gex: b => sayEx(+b.dataset.g, +b.dataset.i).catch(() => toast('发音没有加载出来，请检查网络。')), drill: () => { const id = openId; $('#dlg').close(); begin('free', [id, id, id]); }, retry: () => next(), quit, next: () => next(), now: () => { s.early = new Set(plan().soon.map(x => x[0])); next(); },
   skipKana: () => { setPref('kanaSkip', true); route(); }, force: () => { setPref('force', S.dayKey(now())); route(); },
   opt: b => choose(+b.dataset.i), submit: () => submit(false), giveup: () => submit(true), reveal: () => resolve(true), rate: b => rateIt(b.dataset.g), undo,
-  say: () => say($('#dlg').open ? openId : s?.q ? s.q.id : kv.sel), sent: b => A.sayText(b.dataset.t), redraw: () => animate(main), tryVoice: () => A.saySentence(12, 0, '').catch(() => toast('发音没有加载出来，请检查网络。')),
+  say: () => say($('#dlg').open ? openId : s?.q ? s.q.id : kv.sel), sent: b => A.sayText(b.dataset.t), redraw: () => animate(main), tryWord: () => A.sayWord(1014, 'さくら').catch(() => toast('发音没有加载出来，请检查网络。')), tryVoice: () => A.saySentence(12, 0, '').catch(() => toast('发音没有加载出来，请检查网络。')),
   mark: b => { const id = isG(b.dataset.id) ? b.dataset.id : +b.dataset.id, on = !marked(id); D.put('marks', id, [on ? 1 : 0, now()]); b.setAttribute('aria-pressed', on); toast(on ? '已收藏' : '已取消收藏'); },
   kana: b => { kv.sel = b.dataset.k; main.querySelectorAll('.kcell').forEach(x => x.setAttribute('aria-current', x === b)); showKana(true); say(kv.sel); },
   kset: b => { kv.kata = b.dataset.v === '1'; kv.sel = kv.kata ? K.toKata(kv.sel) : K.toHira(kv.sel); viewKana(); },
@@ -792,7 +792,7 @@ document.addEventListener('pointerover', showTip); document.addEventListener('fo
 /* ---------- routing and start ---------- */
 const exam = makeExam({ $, main, esc, rubyG, rich, bare, word, gram, loadLevel, loadGram, card, setCard, pref, setPref, alive, readingSet, others, hasKanji, LEVELS, START, GSTART, shuffle, toast, route: () => exit(), enter: () => enter(), ICON });
 Object.assign(act, exam.act, { goTests: () => { location.hash = 'tests'; } });
-const reader = makeReader({ $, main, esc, rubyG, rich, bare, word, ensure, card, setCard, addLog, setPref, pref, alive, shuffle, toast, LEVELS, ICON, begin, posText });
+const reader = makeReader({ $, main, esc, rubyG, rich, bare, word, ensure, card, setCard, addLog, setPref, pref, alive, shuffle, toast, LEVELS, ICON, begin, posText, loadLevel, hasKanji, ensureG, gram });
 Object.assign(act, reader.act);
 const busy = () => !!s || exam.active();
 const VIEWS = { read: reader.view, tests: exam.view, today: viewToday, kana: viewKana, words: viewWords, grammar: viewWords, progress: viewProgress, prefs: viewPrefs };

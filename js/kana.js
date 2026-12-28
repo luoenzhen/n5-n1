@@ -81,6 +81,7 @@ export const normKana = s => toHira(romajiToKana(s.normalize('NFKC'))).replace(/
 
 // Pitch accent: split into morae and say which are high.
 export function pitch(kana, accent) {
+  kana = kana.replace(/〜/g, ''); // the dash of a prefix or suffix is not a sound
   const m = kana.match(/.[ゃゅょぁぃぅぇぉャュョァィゥェォヮ]*/g) || [];
   const a = '⓪①②③④⑤⑥⑦⑧⑨⑩'.indexOf((accent || '')[0]);
   if (!accent || a < 0 || accent.includes('-') || a > m.length) return null;

@@ -51,7 +51,7 @@ const inspect = () => {
     }
     if (e.matches('input,select,textarea') && parseFloat(s.fontSize) < 16) out.push(`field under 16px makes iPhone zoom: ${label(e)}`);
     if (e.matches('button,a,select,input,summary,textarea') && !e.disabled) {
-      const inText = e.tagName === 'A' && e.closest('p');
+      const inText = (e.tagName === 'A' && e.closest('p')) || e.matches('.tok');
       if (!inText && !e.closest('.cal,.cols') && /* chart marks: the same numbers are in the table below */ (r.height < 43.5 || r.width < 32) && !e.matches('[type=file]')) out.push(`tap target ${Math.round(r.width)}x${Math.round(r.height)}: ${label(e)}`);
     }
   }
@@ -82,8 +82,9 @@ async function pages() {
   await go(p, 'words'); await p.locator('.it').nth(3).tap(); await p.waitForSelector('dialog[open]'); await look(p, 'word-detail'); await p.locator('#dlg .pitch').tap(); await p.waitForSelector('#tone[open]'); await look(p, 'tone'); await p.locator('[data-act=tshut]').tap(); await p.locator('[data-act=shut]').tap();
   await go(p, 'grammar'); await p.locator('.it').nth(5).tap(); await p.waitForSelector('dialog[open]'); await look(p, 'grammar-detail'); await p.locator('[data-act=shut]').tap();
   await go(p, 'kana'); await p.waitForSelector('.draw .s'); await look(p, 'kana');
-  for (const t of ['talk', 'phrase', 'school', 'lit']) { await p.goto(U + '#read'); await p.locator(`[data-v=${t}]`).tap(); await p.waitForSelector('.it.rd'); await look(p, 'read-' + t); }
-  for (const id of ['e6', 'r3', 's6', 'm3', 'l6', 'p8']) { await p.goto(U + '#read-' + id); await p.waitForSelector('.ln,.phr'); if (id === 'e6') await p.waitForSelector('#rwords .it'); await look(p, 'read-' + id); await p.evaluate(() => scrollTo(0, document.body.scrollHeight * .7)); await look(p, 'read-' + id + '-end'); }
+  for (const t of ['talk', 'phrase', 'school', 'lit', 'song']) { await p.goto(U + '#read'); await p.locator(`[data-v=${t}]`).tap(); await p.waitForSelector('.it.rd'); await look(p, 'read-' + t); }
+  await p.goto(U + '#read-lyric'); await p.fill('#ltitle', 'テスト'); await p.fill('#ltext', '青い空の下で君と歩いた\n新しい朝が来るまで手紙を書いた'); await p.locator('[data-act=lgo]').tap(); await p.waitForSelector('#rwords .it'); await look(p, 'lyric');
+  for (const id of ['q3', 'k2', 'e6', 'r3', 's6', 'm3', 'l6', 'p8']) { await p.goto(U + '#read-' + id); await p.waitForSelector('.ln,.phr,#rwords .it'); if (id === 'e6') await p.waitForSelector('#rwords .it'); await look(p, 'read-' + id); await p.evaluate(() => scrollTo(0, document.body.scrollHeight * .7)); await look(p, 'read-' + id + '-end'); }
 }
 async function lessons() {
   const k = await page(); await go(k, 'today'); await k.locator('[data-act=start]').tap(); await k.waitForSelector('.sign .draw'); await look(k, 'kana-lesson');
