@@ -111,11 +111,11 @@ if (which === 'audio') {
     const d = [], bad = []; _hear(x => d.push(x));
     const A = await import('./js/audio.js'); await A.loadVoice();
     const L = (await (await fetch('data/voice.json')).json()).s;
-    for (let n = 0; n < 76; n++) { const s = (await (await fetch(`audio/v/s${n}.mp3`)).arrayBuffer()).byteLength; if (s !== L[n].flat().reduce((x, y) => x + y, 0)) bad.push(n); }
-    for (const [g, i] of [[0, 0], [9, 2], [144, 1], [500, 2], [754, 0]]) await A.saySentence(g, i, '');
+    for (let n = 0; n < L.length; n++) { const s = (await (await fetch(`audio/v/s${n}.mp3`)).arrayBuffer()).byteLength; if (s !== L[n].flat().reduce((x, y) => x + y, 0)) bad.push(n); }
+    for (const [g, i] of [[0, 0], [9, 2], [144, 1], [500, 2], [754, 0], [808, 2]]) await A.saySentence(g, i, '');
     return [d, bad];
   });
-  console.log('sentence seconds', secs.map(x => x.toFixed(1)).join()); assert.equal(secs.length, 5); assert(secs.every(x => x > .6 && x < 12)); assert.deepEqual(bad, []);
+  console.log('sentence seconds', secs.map(x => x.toFixed(1)).join()); assert.equal(secs.length, 6); assert(secs.every(x => x > .6 && x < 12)); assert.deepEqual(bad, []);
 }
 if (which === 'looks') {
   const cs = []; for (let i = 0; i < 96; i++) cs.push(['g' + i, [i % 10, now + 9e4, now - 9e4, 3, i % 5, 1]]); for (let i = 0; i < 300; i++) cs.push([i, [i % 10, now + 9e4 * (i % 6), now - 9e4, 3, 0, 1]]);

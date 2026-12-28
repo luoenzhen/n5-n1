@@ -6,7 +6,7 @@ import sys,os,re,json,glob,io,wave
 H=os.path.dirname(os.path.abspath(__file__)); D=H+'/../'; sys.path.insert(0,H)
 F,M,F2,F3,M2,M3=16,11,2,8,21,52      # sora, takehiro, metan, tsumugi, mesuo, akashi
 O=json.load
-def rows(p): return [r for l in ('543210' if p=='n' else '54321') for r in O(open(f'{D}data/{p}{l}.json'))]
+def rows(p): return [r for l in '543210' for r in O(open(f'{D}data/{p}{l}.json'))]
 SPOKEN={ # lines the front end gets wrong however they are spelled: the exact sounds, by the start of the text
  '人はいさ':"ヒトワ'/イ'サ、ココロ'モ/シラ'ズ、フル'サトワ、ハナ'ゾ/ムカシノ'、カ'ニ/ニオイケ'ル",
  '烏の寝どころへ':"カ'ラスノ、ネドコロエ'/イ_クトテ'、ミツヨツ'、_フタツミツ'ナド、トビイソグ'サエ、ア'ワレナリ",
